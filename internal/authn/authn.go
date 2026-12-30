@@ -67,7 +67,7 @@ func NewKratos(publicURL string, db *sqlx.DB) *Kratos {
 // Middleware rejects requests without a valid session.
 func (k *Kratos) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := tokenFrom(r)
+		token := TokenFrom(r)
 		if token == "" {
 			httpx.WriteProblem(w, r, httpx.Unauthenticated())
 			return
@@ -81,7 +81,8 @@ func (k *Kratos) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-func tokenFrom(r *http.Request) string {
+// TokenFrom extracts the session token from a request.
+func TokenFrom(r *http.Request) string {
 	if t := r.Header.Get("X-Session-Token"); t != "" {
 		return t
 	}

@@ -336,7 +336,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409":
-          description: Room or speaker already booked; `details.conflicts` lists the blocking sessions
+          description: Room or speaker already booked; details is ScheduleConflictDetails
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -483,22 +483,20 @@ paths:
   /events/{eventID}/invitations:
     parameters: [{ $ref: "#/components/parameters/EventID" }]
     get:
-      summary: Invitations in creation order (requires invitation.read)
+      summary: Invitations in creation order (requires invitation.read). Keyset in both directions.
       parameters:
         - $ref: "#/components/parameters/Cursor"
+        - { name: before, in: query, description: "Rows before this cursor (a prev_cursor); not with cursor", schema: { type: string } }
         - $ref: "#/components/parameters/Limit"
+        - { name: status, in: query, schema: { type: string, enum: [pending, accepted, revoked] } }
+        - { name: role, in: query, schema: { type: string } }
+        - { name: q, in: query, description: "Email prefix, case-insensitive", schema: { type: string } }
       responses:
         "200":
           description: A page of invitations
           content:
             application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/PageMeta"
-                  - type: object
-                    required: [items]
-                    properties:
-                      items: { type: array, items: { $ref: "#/components/schemas/Invitation" } }
+              schema: { $ref: "#/components/schemas/InvitationPage" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
 
@@ -564,6 +562,89 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
 
+  /agent/runs:
+    post:
+      summary: Start an agent run. The agent calls this API with the caller's own token; writes wait for approval.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentRunStart" }
+      responses:
+        "201":
+          description: Started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRun" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
+  /agent/runs/{runID}:
+    parameters: [{ $ref: "#/components/parameters/RunID" }]
+    get:
+      summary: A run and its log after seq `after` (the caller's own runs only)
+      parameters: [{ $ref: "#/components/parameters/After" }]
+      responses:
+        "200":
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRun" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /agent/runs/{runID}/stream:
+    parameters: [{ $ref: "#/components/parameters/RunID" }]
+    get:
+      summary: The run's log as server-sent events (id = seq, event = type, data = AgentEvent). Resume with after.
+      parameters: [{ $ref: "#/components/parameters/After" }]
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /agent/runs/{runID}/messages:
+    parameters: [{ $ref: "#/components/parameters/RunID" }]
+    post:
+      summary: Send a message mid-run (an interruption). A pending proposal is superseded by it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentMessage" }
+      responses:
+        "202": { description: Delivered }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+
+  /agent/runs/{runID}/decisions:
+    parameters: [{ $ref: "#/components/parameters/RunID" }]
+    post:
+      summary: Approve or deny the pending proposal. Destructive approvals need confirm = confirm_phrase.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentDecision" }
+      responses:
+        "202": { description: Recorded }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+
+  /agent/runs/{runID}/cancel:
+    parameters: [{ $ref: "#/components/parameters/RunID" }]
+    post:
+      summary: Stop the run. Nothing pending is applied.
+      responses:
+        "202": { description: Cancelling }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
   /events/{eventID}/audit:
     parameters: [{ $ref: "#/components/parameters/EventID" }]
     get:
@@ -597,6 +678,8 @@ components:
       in: path
       required: true
       schema: { type: string }
+    RunID: { name: runID, in: path, required: true, schema: { type: string } }
+    After: { name: after, in: query, description: Only log entries with seq greater than this, schema: { type: integer, minimum: 0 } }
     Cursor:
       name: cursor
       in: query
@@ -639,9 +722,45 @@ components:
             Stable reason: bad_request, validation, unauthenticated, forbidden, not_found,
             room_conflict, speaker_conflict, version_mismatch, precondition_required,
             nonexistent_local_time, ambiguous_local_time, outside_event, last_admin,
-            duplicate_room, idempotency_key_required, idempotency_key_reused, invitation_revoked, internal
+            duplicate_room, idempotency_key_required, idempotency_key_reused, invitation_revoked,
+            dependency_cycle, confirmation_required, not_pending, run_not_active, internal
         detail: { type: string }
-        details: { type: object, additionalProperties: true }
+        details:
+          type: object
+          additionalProperties: true
+          description: |
+            Machine-readable context. Shape by code: room_conflict / speaker_conflict →
+            ScheduleConflictDetails; version_mismatch → VersionMismatchDetails;
+            ambiguous_local_time → candidates.
+
+    ScheduleConflictDetails:
+      type: object
+      required: [conflicts]
+      properties:
+        conflicts: { type: array, items: { $ref: "#/components/schemas/Conflict" } }
+        free_rooms:
+          type: array
+          description: Rooms free for the requested slot (room_conflict only), so the client can offer one.
+          items: { $ref: "#/components/schemas/Room" }
+
+    Conflict:
+      type: object
+      required: [session_id, title, starts_at, ends_at]
+      properties:
+        session_id: { type: string, format: uuid }
+        title: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        room_id: { type: string, format: uuid }
+        speaker_id: { type: string, format: uuid }
+
+    VersionMismatchDetails:
+      type: object
+      description: The session as it is now, so the client can show both versions and re-apply the user's edit.
+      properties:
+        current: { $ref: "#/components/schemas/Session" }
+        current_version: { type: integer }
+        current_etag: { type: string }
 
     PageMeta:
       type: object
@@ -733,7 +852,7 @@ components:
 
     Session:
       type: object
-      required: [id, event_id, title, description, room_id, series_id, occurrence_local, starts_at, ends_at, starts_at_local, ends_at_local, timezone, speaker_ids, version]
+      required: [id, event_id, title, description, room_id, series_id, occurrence_local, starts_at, ends_at, starts_at_local, ends_at_local, timezone, speaker_ids, depends_on, version]
       properties:
         id: { type: string, format: uuid }
         event_id: { type: string, format: uuid }
@@ -748,6 +867,10 @@ components:
         ends_at_local: { type: string, format: date-time }
         timezone: { type: string }
         speaker_ids: { type: array, items: { type: string, format: uuid } }
+        depends_on:
+          type: array
+          description: Sessions this one should follow. Soft constraint; a violation is shown, not refused.
+          items: { type: string, format: uuid }
         version: { type: integer }
         room: { $ref: "#/components/schemas/Room" }
         speakers: { type: array, items: { $ref: "#/components/schemas/Person" } }
@@ -765,6 +888,7 @@ components:
         local_start: { $ref: "#/components/schemas/LocalTime" }
         local_end: { $ref: "#/components/schemas/LocalTime" }
         speaker_ids: { type: array, items: { type: string } }
+        depends_on: { type: array, items: { type: string } }
 
     SessionPatch:
       type: object
@@ -779,6 +903,7 @@ components:
         local_start: { $ref: "#/components/schemas/LocalTime" }
         local_end: { $ref: "#/components/schemas/LocalTime" }
         speaker_ids: { type: array, nullable: true, items: { type: string } }
+        depends_on: { type: array, nullable: true, items: { type: string } }
 
     SeriesCreate:
       type: object
@@ -851,6 +976,86 @@ components:
         role: { type: string }
         status: { type: string, enum: [pending, accepted, revoked] }
         created_at: { type: string, format: date-time }
+
+    InvitationPage:
+      type: object
+      required: [items, next_cursor, prev_cursor, total]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Invitation" } }
+        next_cursor: { type: string, nullable: true }
+        prev_cursor: { type: string, nullable: true }
+        total: { type: integer, description: Rows matching the filters }
+
+    AgentRunStart:
+      type: object
+      required: [message]
+      additionalProperties: false
+      properties:
+        event_id: { type: string, format: uuid }
+        message: { type: string, minLength: 1 }
+
+    AgentRun:
+      type: object
+      required: [id, event_id, status, created_at, events]
+      properties:
+        id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid, nullable: true }
+        status: { type: string, enum: [running, awaiting_approval, completed, failed, cancelled, budget_exhausted] }
+        created_at: { type: string, format: date-time }
+        events: { type: array, items: { $ref: "#/components/schemas/AgentEvent" } }
+
+    AgentEvent:
+      type: object
+      description: |
+        One entry of the run's append-only log. data by type: user_message {text, interrupt?};
+        assistant {text}; tool_call {call_id, name, input, kind}; tool_result {call_id, status, summary, method, path, body};
+        warning {text}; approval_required AgentProposal; decision {proposal_id, decision, reason?};
+        superseded {proposal_id, reason}; request_result {proposal_id, call_id, status, summary, body};
+        status {status}; final {outcome, text, writes_applied, writes_not_applied}.
+      required: [seq, type, data, at]
+      properties:
+        seq: { type: integer }
+        type: { type: string, enum: [user_message, assistant, tool_call, tool_result, warning, approval_required, decision, superseded, request_result, status, final] }
+        data: { type: object, additionalProperties: true }
+        at: { type: string, format: date-time }
+
+    AgentProposal:
+      type: object
+      required: [proposal_id, requests, destructive]
+      properties:
+        proposal_id: { type: string }
+        destructive: { type: boolean }
+        confirm_phrase: { type: string, description: Must be sent as confirm to approve a destructive proposal }
+        requests:
+          type: array
+          items:
+            type: object
+            required: [call_id, tool, summary, method, path]
+            properties:
+              call_id: { type: string }
+              tool: { type: string }
+              summary: { type: string }
+              method: { type: string }
+              path: { type: string }
+              headers: { type: object, additionalProperties: { type: string } }
+              body: { type: object, additionalProperties: true }
+
+    AgentDecision:
+      type: object
+      required: [proposal_id, decision]
+      additionalProperties: false
+      properties:
+        proposal_id: { type: string }
+        decision: { type: string, enum: [approve, deny] }
+        reason: { type: string, nullable: true }
+        confirm: { type: string, nullable: true }
+
+    AgentMessage:
+      type: object
+      required: [text]
+      additionalProperties: false
+      properties:
+        text: { type: string, minLength: 1 }
 
     BulkInviteResult:
       type: object

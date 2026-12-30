@@ -19,6 +19,7 @@ import (
 	"github.com/nuwanpriyamal/event-management-platform/api"
 	"github.com/nuwanpriyamal/event-management-platform/internal/authn"
 	"github.com/nuwanpriyamal/event-management-platform/internal/authz"
+	"github.com/nuwanpriyamal/event-management-platform/internal/copilot"
 	"github.com/nuwanpriyamal/event-management-platform/internal/httpx"
 	"github.com/nuwanpriyamal/event-management-platform/internal/timex"
 )
@@ -33,6 +34,9 @@ type App struct {
 	DB     *sqlx.DB
 	Auth   Authenticator
 	Policy *authz.Policy
+
+	// Copilot runs the human-in-the-loop agent. Nil disables /agent routes.
+	Copilot *copilot.Manager
 
 	// RaceHook is nil in production. Tests set it to hold requests at a
 	// named point (between a read and the write that depends on it) so that
@@ -73,6 +77,13 @@ func (a *App) Router() http.Handler {
 		r.Get("/events", a.listEvents)
 		r.Post("/events", a.createEvent)
 		r.Post("/invitations/{invitationID}/accept", a.acceptInvitation)
+
+		r.Post("/agent/runs", a.startRun)
+		r.Get("/agent/runs/{runID}", a.getRun)
+		r.Get("/agent/runs/{runID}/stream", a.streamRun)
+		r.Post("/agent/runs/{runID}/messages", a.sendRunMessage)
+		r.Post("/agent/runs/{runID}/decisions", a.decideRun)
+		r.Post("/agent/runs/{runID}/cancel", a.cancelRun)
 
 		r.Route("/events/{eventID}", func(r chi.Router) {
 			r.Use(a.Policy.EventScope)

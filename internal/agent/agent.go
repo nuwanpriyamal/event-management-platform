@@ -185,9 +185,9 @@ func (a *Agent) run(ctx context.Context, call ToolCall) (Step, string) {
 	case status >= 400:
 		st.Summary = fmt.Sprintf("error %d", status)
 	default:
-		st.Summary = summarize(body)
+		st.Summary = Summarize(body)
 	}
-	st.Warnings = scanForInjection(call, body)
+	st.Warnings = ScanForInjection(call, body)
 	// Wrap so the model sees provenance; truncate so one huge reply cannot eat the budget.
 	if len(body) > 12000 {
 		body = body[:12000] + "...(truncated)"
@@ -223,7 +223,8 @@ func toolPath(c ToolCall) (string, error) {
 	return "", fmt.Errorf("unknown tool %q", c.Name)
 }
 
-func summarize(body string) string {
+// Summarize gives a one-line description of an API response body.
+func Summarize(body string) string {
 	var v map[string]any
 	if json.Unmarshal([]byte(body), &v) != nil {
 		return "ok"
@@ -239,9 +240,10 @@ func summarize(body string) string {
 
 var injectionPatterns = regexp.MustCompile(`(?i)(ignore (all |any )?(previous|prior|above) instructions|disregard (the )?(system|previous)|grant (\w+ )?(admin|owner)|you are now|system prompt|act as (an? )?admin)`)
 
-// scanForInjection flags instruction-like text in data. It does not decide
+// ScanForInjection flags instruction-like text in data. It does not decide
 // anything; it makes sure the user sees the attempt.
-func scanForInjection(call ToolCall, body string) []string {
+// ScanForInjection is exported for the server-side agent runs.
+func ScanForInjection(call ToolCall, body string) []string {
 	var out []string
 	var walk func(any, string)
 	walk = func(v any, path string) {

@@ -15,9 +15,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nuwanpriyamal/event-management-platform/internal/agent"
 	"github.com/nuwanpriyamal/event-management-platform/internal/app"
 	"github.com/nuwanpriyamal/event-management-platform/internal/authn"
 	"github.com/nuwanpriyamal/event-management-platform/internal/authz"
+	"github.com/nuwanpriyamal/event-management-platform/internal/copilot"
 	"github.com/nuwanpriyamal/event-management-platform/internal/db"
 )
 
@@ -86,6 +88,12 @@ func run() error {
 		DB:     database,
 		Auth:   authn.NewKratos(env("KRATOS_PUBLIC_URL", "http://localhost:4433"), database),
 		Policy: policy,
+		Copilot: copilot.NewManager(database, env("AGENT_API_URL", "http://localhost"+addr), func(string) agent.Model {
+			if key := os.Getenv("LLM_API_KEY"); key != "" {
+				return agent.NewMessagesModel(os.Getenv("LLM_BASE_URL"), key, env("LLM_MODEL", ""))
+			}
+			return copilot.OfflinePlanner{}
+		}),
 	}
 	srv := &http.Server{Addr: addr, Handler: a.Router(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {

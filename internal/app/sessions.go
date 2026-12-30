@@ -31,6 +31,7 @@ type Session struct {
 	EndsAtLocal     string    `json:"ends_at_local"`
 	Timezone        string    `json:"timezone"`
 	SpeakerIDs      []string  `json:"speaker_ids"`
+	DependsOn       []string  `json:"depends_on"`
 	Version         int       `json:"version"`
 
 	Room     *Room    `json:"room,omitempty"`
@@ -128,6 +129,20 @@ func (a *App) hydrateSessions(ctx context.Context, q sqlx.QueryerContext, rows [
 		bySession[sp.SessionID] = append(bySession[sp.SessionID], sp)
 	}
 
+	type depRow struct {
+		SessionID   string `db:"session_id"`
+		DependsOnID string `db:"depends_on_id"`
+	}
+	var deps []depRow
+	if err := sqlx.SelectContext(ctx, q, &deps, `SELECT session_id, depends_on_id FROM session_dependencies
+		WHERE session_id = ANY($1::uuid[]) ORDER BY session_id, depends_on_id`, ids); err != nil {
+		return nil, err
+	}
+	depsBySession := map[string][]string{}
+	for _, d := range deps {
+		depsBySession[d.SessionID] = append(depsBySession[d.SessionID], d.DependsOnID)
+	}
+
 	rooms := map[string]Room{}
 	if inc["room"] && len(roomIDs) > 0 {
 		var rr []Room
@@ -145,7 +160,10 @@ func (a *App) hydrateSessions(ctx context.Context, q sqlx.QueryerContext, rows [
 			RoomID: s.RoomID, SeriesID: s.SeriesID,
 			StartsAt: s.StartsAt.UTC(), EndsAt: s.EndsAt.UTC(),
 			StartsAtLocal: timex.FormatLocal(s.StartsAt, loc), EndsAtLocal: timex.FormatLocal(s.EndsAt, loc),
-			Timezone: loc.String(), Version: s.Version, SpeakerIDs: []string{},
+			Timezone: loc.String(), Version: s.Version, SpeakerIDs: []string{}, DependsOn: []string{},
+		}
+		if d := depsBySession[s.ID]; d != nil {
+			api.DependsOn = d
 		}
 		if s.OccurrenceLocal != nil {
 			api.OccurrenceLocal = strPtr(s.OccurrenceLocal.Format(timex.LocalLayout))
@@ -272,6 +290,7 @@ type sessionInput struct {
 	LocalStart  *string  `json:"local_start"`
 	LocalEnd    *string  `json:"local_end"`
 	SpeakerIDs  []string `json:"speaker_ids"`
+	DependsOn   []string `json:"depends_on"`
 }
 
 func (a *App) createSession(w http.ResponseWriter, r *http.Request) {
@@ -311,6 +330,9 @@ func (a *App) createSession(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if err := a.setSpeakers(ctx, tx, g.EventID, id, in.SpeakerIDs); err != nil {
+			return err
+		}
+		if err := a.setDependencies(ctx, tx, g.EventID, id, in.DependsOn); err != nil {
 			return err
 		}
 		out, err = a.loadSession(ctx, tx, g.EventID, id, false, nil)
@@ -392,7 +414,7 @@ func (a *App) mapScheduleErr(ctx context.Context, err error, eventID string, roo
 			slog.WarnContext(ctx, "load room conflicts", "err", qerr)
 		}
 		return httpx.NewProblem(409, "room_conflict", "the room is already booked for part of that time").
-			WithDetails(map[string]any{"conflicts": cs})
+			WithDetails(map[string]any{"conflicts": cs, "free_rooms": a.freeRooms(ctx, eventID, start, end, selfID)})
 	case db.IsConstraint(err, "session_speakers_no_overlap"):
 		cs := []Conflict{}
 		if qerr := a.DB.SelectContext(ctx, &cs, `SELECT s.id AS session_id, s.title, s.starts_at, s.ends_at, ss.user_id AS speaker_id
@@ -420,6 +442,7 @@ type sessionPatch struct {
 	LocalStart  httpx.Optional[string]   `json:"local_start"`
 	LocalEnd    httpx.Optional[string]   `json:"local_end"`
 	SpeakerIDs  httpx.Optional[[]string] `json:"speaker_ids"`
+	DependsOn   httpx.Optional[[]string] `json:"depends_on"`
 }
 
 // patchSession applies a JSON Merge Patch guarded by If-Match. The UPDATE
@@ -508,7 +531,7 @@ func (a *App) patchSession(w http.ResponseWriter, r *http.Request) {
 			p.SpeakerIDs.Value = []string{}
 		}
 		speakers = p.SpeakerIDs.Value
-		if len(upd) > 0 || p.SpeakerIDs.Set {
+		if len(upd) > 0 || p.SpeakerIDs.Set || p.DependsOn.Set {
 			upd["version"] = goquLit("version + 1")
 			upd["updated_at"] = goquLit("now()")
 			sql, args, err := db.Dialect.Update("sessions").Prepared(true).Set(upd).
@@ -529,6 +552,15 @@ func (a *App) patchSession(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		if p.DependsOn.Set {
+			deps := p.DependsOn.Value
+			if deps == nil {
+				deps = []string{}
+			}
+			if err := a.setDependencies(ctx, tx, g.EventID, id, deps); err != nil {
+				return err
+			}
+		}
 		// Editing one occurrence of a series records it as an exception so
 		// that regenerating the series later does not undo the edit.
 		if cur.SeriesID != nil && (p.StartsAt.Set || p.LocalStart.Set || p.EndsAt.Set || p.LocalEnd.Set || p.RoomID.Set) {
@@ -543,7 +575,7 @@ func (a *App) patchSession(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		httpx.WriteProblem(w, r, a.mapScheduleErr(ctx, err, g.EventID, roomID, speakers, start, end, id))
+		httpx.WriteProblem(w, r, a.withCurrent(ctx, a.mapScheduleErr(ctx, err, g.EventID, roomID, speakers, start, end, id), g.EventID, id))
 		return
 	}
 	w.Header().Set("ETag", etag(out.Version))

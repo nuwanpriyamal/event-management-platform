@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/doug-martin/goqu/v9"
 	"github.com/jmoiron/sqlx"
 
 	"github.com/nuwanpriyamal/event-management-platform/internal/authz"
@@ -25,6 +26,17 @@ type Invitation struct {
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
 }
 
+// InvitationPage is a page of invitations that can be walked in both
+// directions, so a link can open in the middle of 50k rows and scroll either way.
+type InvitationPage struct {
+	Items      []Invitation `json:"items"`
+	NextCursor *string      `json:"next_cursor"`
+	PrevCursor *string      `json:"prev_cursor"`
+	Total      int          `json:"total"`
+}
+
+// listInvitations: filters status, role, q (email prefix); keyset on the
+// uuidv7 id. cursor = "rows after this id", before = "rows before this id".
 func (a *App) listInvitations(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	g, _ := authz.GrantFrom(ctx)
@@ -33,30 +45,83 @@ func (a *App) listInvitations(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, err)
 		return
 	}
-	cur, err := decodeCursor(r.URL.Query().Get("cursor"))
+	q := r.URL.Query()
+	after, err := decodeCursor(q.Get("cursor"))
 	if err != nil {
 		httpx.WriteProblem(w, r, err)
 		return
 	}
-	var after *string
-	if cur != nil {
-		after = &cur.ID
-	}
-	// ids are uuidv7, so id order is creation order and the cursor is the id.
-	var rows []Invitation
-	if err := a.DB.SelectContext(ctx, &rows, `SELECT id, event_id, email, role, status, created_at FROM invitations
-		WHERE event_id = $1 AND ($2::uuid IS NULL OR id > $2::uuid)
-		ORDER BY id LIMIT $3`, g.EventID, after, limit+1); err != nil {
+	before, err := decodeCursor(q.Get("before"))
+	if err != nil {
 		httpx.WriteProblem(w, r, err)
 		return
 	}
-	page := Page[Invitation]{Items: rows}
-	if page.Items == nil {
-		page.Items = []Invitation{}
+	if after != nil && before != nil {
+		httpx.WriteProblem(w, r, httpx.BadRequest("give cursor or before, not both"))
+		return
 	}
-	if len(rows) > limit {
-		page.Items = rows[:limit]
-		page.NextCursor = encodeCursor(cursor{ID: rows[limit-1].ID})
+	ds := db.Dialect.From("invitations").Prepared(true).
+		Select("id", "event_id", "email", "role", "status", "created_at").
+		Where(goqu.C("event_id").Eq(g.EventID))
+	if v := q.Get("status"); v != "" {
+		ds = ds.Where(goqu.C("status").Eq(v))
+	}
+	if v := q.Get("role"); v != "" {
+		ds = ds.Where(goqu.C("role").Eq(v))
+	}
+	if v := strings.ToLower(strings.TrimSpace(q.Get("q"))); v != "" {
+		esc := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(v)
+		ds = ds.Where(goqu.L("lower(email) LIKE ?", esc+"%"))
+	}
+	countSQL, countArgs, err := ds.Select(goqu.COUNT("*")).ToSQL()
+	if err != nil {
+		httpx.WriteProblem(w, r, err)
+		return
+	}
+	page := InvitationPage{Items: []Invitation{}}
+	if err := a.DB.GetContext(ctx, &page.Total, countSQL, countArgs...); err != nil {
+		httpx.WriteProblem(w, r, err)
+		return
+	}
+	backward := before != nil
+	switch {
+	case after != nil:
+		ds = ds.Where(goqu.C("id").Gt(after.ID)).Order(goqu.C("id").Asc())
+	case backward:
+		ds = ds.Where(goqu.C("id").Lt(before.ID)).Order(goqu.C("id").Desc())
+	default:
+		ds = ds.Order(goqu.C("id").Asc())
+	}
+	sql, args, err := ds.Limit(uint(limit + 1)).ToSQL()
+	if err != nil {
+		httpx.WriteProblem(w, r, err)
+		return
+	}
+	var rows []Invitation
+	if err := a.DB.SelectContext(ctx, &rows, sql, args...); err != nil {
+		httpx.WriteProblem(w, r, err)
+		return
+	}
+	more := len(rows) > limit
+	if more {
+		rows = rows[:limit]
+	}
+	if backward {
+		for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
+			rows[i], rows[j] = rows[j], rows[i]
+		}
+	}
+	if len(rows) > 0 {
+		page.Items = rows
+		first, last := rows[0].ID, rows[len(rows)-1].ID
+		// Forward: more after the last row if we over-fetched, or if we came from "before".
+		if (!backward && more) || backward {
+			page.NextCursor = encodeCursor(cursor{ID: last})
+		}
+		// Backward: more before the first row if we over-fetched backwards, or came via a cursor.
+		if (backward && more) || after != nil {
+			page.PrevCursor = encodeCursor(cursor{ID: first})
+		}
 	}
 	authz.Respond(w, r, 200, page)
 }
