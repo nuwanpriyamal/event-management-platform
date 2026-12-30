@@ -170,6 +170,7 @@ func (a *App) guardLastAdmin(ctx context.Context, tx *sqlx.Tx, eventID, userID, 
 		FROM event_members WHERE event_id = $1`, eventID, userID).Scan(&otherAdmins, &targetIsAdmin); err != nil {
 		return err
 	}
+	a.hook("member.guard.after_count")
 	if targetIsAdmin && otherAdmins == 0 {
 		return httpx.NewProblem(409, "last_admin", "an event must keep at least one admin")
 	}

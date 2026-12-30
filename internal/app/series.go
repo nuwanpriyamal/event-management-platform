@@ -185,14 +185,14 @@ func (a *App) reviseSeries(w http.ResponseWriter, r *http.Request) {
 			return httpx.Validation(err.Error())
 		}
 		var last struct {
-			Revision      int        `db:"revision"`
-			EffectiveFrom time.Time  `db:"effective_from"`
-			RRule         string     `db:"rrule"`
-			LocalStart    time.Time  `db:"local_start"`
-			Minutes       int        `db:"duration_minutes"`
-			RoomID        *string    `db:"room_id"`
-			Title         string     `db:"title"`
-			Description   *string    `db:"description"`
+			Revision      int       `db:"revision"`
+			EffectiveFrom time.Time `db:"effective_from"`
+			RRule         string    `db:"rrule"`
+			LocalStart    time.Time `db:"local_start"`
+			Minutes       int       `db:"duration_minutes"`
+			RoomID        *string   `db:"room_id"`
+			Title         string    `db:"title"`
+			Description   *string   `db:"description"`
 		}
 		if err := tx.GetContext(ctx, &last, `SELECT revision, effective_from, rrule, local_start,
 				(extract(epoch FROM duration) / 60)::int AS duration_minutes, room_id, title, description
@@ -366,7 +366,9 @@ type occurrenceConflict struct {
 	Err        error
 }
 
-func (e *occurrenceConflict) Error() string { return "occurrence " + e.Local.Format(timex.LocalLayout) + ": " + e.Err.Error() }
+func (e *occurrenceConflict) Error() string {
+	return "occurrence " + e.Local.Format(timex.LocalLayout) + ": " + e.Err.Error()
+}
 func (e *occurrenceConflict) Unwrap() error { return e.Err }
 
 func (a *App) mapSeriesErr(ctx context.Context, err error, eventID string) error {

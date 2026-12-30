@@ -33,6 +33,19 @@ type App struct {
 	DB     *sqlx.DB
 	Auth   Authenticator
 	Policy *authz.Policy
+
+	// RaceHook is nil in production. Tests set it to hold requests at a
+	// named point (between a read and the write that depends on it) so that
+	// concurrent requests deterministically interleave there. Without it a
+	// "race test" mostly runs the requests one after another and passes even
+	// when the guard it claims to test is missing.
+	RaceHook func(point string)
+}
+
+func (a *App) hook(point string) {
+	if a.RaceHook != nil {
+		a.RaceHook(point)
+	}
 }
 
 // Router builds the HTTP handler. Every route under /events/{eventID} passes

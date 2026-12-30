@@ -204,6 +204,21 @@ func run(ctx context.Context) error {
 			roomRows = append(roomRows, []any{roomIDs[ri], eid, roomNames[ri], 20 * (ri + 1)})
 		}
 
+		// Invitations: 1,000 per event (50,000 total), mostly people who are not users yet.
+		for n := 0; n < 1000; n++ {
+			status := "pending"
+			if n%7 == 0 {
+				status = "accepted"
+			} else if n%31 == 0 {
+				status = "revoked"
+			}
+			role := "attendee"
+			if n%50 == 0 {
+				role = "contributor"
+			}
+			invitationRows = append(invitationRows, []any{newID(), eid, fmt.Sprintf("guest%04d.e%02d@invite.example.test", n, ei), role, status, personaIDs["alice@example.com"]})
+		}
+
 		if sp.days > 10 { // the series event gets its sessions from the series
 			continue
 		}
@@ -237,20 +252,6 @@ func run(ctx context.Context) error {
 			}
 		}
 
-		// Invitations: 1,000 per event (50,000 total), mostly people who are not users yet.
-		for n := 0; n < 1000; n++ {
-			status := "pending"
-			if n%7 == 0 {
-				status = "accepted"
-			} else if n%31 == 0 {
-				status = "revoked"
-			}
-			role := "attendee"
-			if n%50 == 0 {
-				role = "contributor"
-			}
-			invitationRows = append(invitationRows, []any{newID(), eid, fmt.Sprintf("guest%04d.e%02d@invite.example.test", n, ei), role, status, personaIDs["alice@example.com"]})
-		}
 	}
 
 	copies := []struct {

@@ -41,7 +41,8 @@ services:
     command: serve -c /etc/config/kratos/kratos.yml --dev
     depends_on:
       kratos-migrate: { condition: service_completed_successfully }
-    ports: ["4433:4433"]
+    # 4434 is the admin API; published for local development and host-run tests only.
+    ports: ["4433:4433", "127.0.0.1:4434:4434"]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4434/admin/health/ready"]
       interval: 2s

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"sort"
 	"time"
@@ -371,12 +372,12 @@ func (a *App) setSpeakers(ctx context.Context, tx *sqlx.Tx, eventID, sessionID s
 
 // Conflict describes another session that blocks the requested slot.
 type Conflict struct {
-	SessionID string    `json:"session_id"`
-	Title     string    `json:"title"`
-	StartsAt  time.Time `json:"starts_at"`
-	EndsAt    time.Time `json:"ends_at"`
-	RoomID    *string   `json:"room_id,omitempty"`
-	SpeakerID *string   `json:"speaker_id,omitempty"`
+	SessionID string    `json:"session_id" db:"session_id"`
+	Title     string    `json:"title" db:"title"`
+	StartsAt  time.Time `json:"starts_at" db:"starts_at"`
+	EndsAt    time.Time `json:"ends_at" db:"ends_at"`
+	RoomID    *string   `json:"room_id,omitempty" db:"room_id"`
+	SpeakerID *string   `json:"speaker_id,omitempty" db:"speaker_id"`
 }
 
 // mapScheduleErr turns constraint violations into 409s that tell the client
@@ -384,20 +385,24 @@ type Conflict struct {
 func (a *App) mapScheduleErr(ctx context.Context, err error, eventID string, roomID *string, speakers []string, start, end time.Time, selfID string) error {
 	switch {
 	case db.IsConstraint(err, "sessions_room_no_overlap"):
-		var cs []Conflict
-		_ = a.DB.SelectContext(ctx, &cs, `SELECT id AS session_id, title, starts_at, ends_at, room_id FROM sessions
+		cs := []Conflict{}
+		if qerr := a.DB.SelectContext(ctx, &cs, `SELECT id AS session_id, title, starts_at, ends_at, room_id FROM sessions
 			WHERE room_id = $1 AND during && tstzrange($2, $3, '[)') AND id::text <> $4 ORDER BY starts_at LIMIT 10`,
-			roomID, start, end, selfID)
+			roomID, start, end, selfID); qerr != nil {
+			slog.WarnContext(ctx, "load room conflicts", "err", qerr)
+		}
 		return httpx.NewProblem(409, "room_conflict", "the room is already booked for part of that time").
 			WithDetails(map[string]any{"conflicts": cs})
 	case db.IsConstraint(err, "session_speakers_no_overlap"):
-		var cs []Conflict
-		_ = a.DB.SelectContext(ctx, &cs, `SELECT s.id AS session_id, s.title, s.starts_at, s.ends_at, ss.user_id AS speaker_id
+		cs := []Conflict{}
+		if qerr := a.DB.SelectContext(ctx, &cs, `SELECT s.id AS session_id, s.title, s.starts_at, s.ends_at, ss.user_id AS speaker_id
 			FROM session_speakers ss JOIN sessions s ON s.id = ss.session_id
 			WHERE (ss.user_id = ANY($1::uuid[])
 			       OR ss.user_id IN (SELECT user_id FROM session_speakers WHERE session_id::text = $4))
 			  AND ss.during && tstzrange($2, $3, '[)') AND s.id::text <> $4
-			ORDER BY s.starts_at LIMIT 10`, speakers, start, end, selfID)
+			ORDER BY s.starts_at LIMIT 10`, speakers, start, end, selfID); qerr != nil {
+			slog.WarnContext(ctx, "load speaker conflicts", "err", qerr)
+		}
 		return httpx.NewProblem(409, "speaker_conflict", "a speaker is already booked for part of that time").
 			WithDetails(map[string]any{"conflicts": cs})
 	case db.IsForeignKey(err, "sessions_event_id_room_id"):
@@ -458,6 +463,10 @@ func (a *App) patchSession(w http.ResponseWriter, r *http.Request) {
 		if cur.Version != version {
 			return versionMismatch(cur.Version)
 		}
+		// This early check only gives a nicer error. The guarantee is the
+		// version predicate on the UPDATE below: under READ COMMITTED a
+		// concurrent writer can commit between this read and our write.
+		a.hook("session.patch.after_read")
 		upd := map[string]any{}
 		if p.Title.Set {
 			if p.Title.Null || p.Title.Value == "" || len(p.Title.Value) > 200 {
