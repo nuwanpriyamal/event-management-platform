@@ -31,6 +31,8 @@ TOKEN=$(curl -s -XPOST "localhost:4433/self-service/login?flow=$FLOW" -H 'conten
 curl -s localhost:8080/events -H "X-Session-Token: $TOKEN" | jq '.items[] | {title, my_role, timezone, starts_at_local}'
 ```
 
+Guided tour of the running API (roles, redaction, DST, conflicts, ETags, idempotency, audit): `./scripts/demo.sh`.
+
 Agent: `make agent-demo` runs the scripted scenarios (no key needed). `LLM_API_KEY=... LLM_MODEL=... make agent`
 is interactive.
 
