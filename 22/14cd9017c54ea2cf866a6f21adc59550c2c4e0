@@ -1,0 +1,54 @@
+cmd/seed/main.go
+  s_46c8b2a3c49b90::t_9f0f8df60e5728 207-221
+go.mod
+  s_46c8b2a3c49b90::t_a80211626305b5 7,17-18,23-24
+docker-compose.yml
+  s_46c8b2a3c49b90::t_67e1c8b3667ba0 44-45
+internal/app/contract_test.go
+  s_46c8b2a3c49b90::t_201fb08f391ebb 1-46
+internal/app/series_test.go
+  s_46c8b2a3c49b90::t_a3c3b3c5fa9820 1-110
+internal/app/members.go
+  s_46c8b2a3c49b90::t_6027117e11e686 173
+internal/app/time_test.go
+  s_46c8b2a3c49b90::t_9aab8021e0f32c 1-73
+internal/app/sessions.go
+  s_46c8b2a3c49b90::t_eb303aea98832d 5,375-380,388-389,391-393,397-398,403-405
+  s_46c8b2a3c49b90::t_dbd5242e28cc32 466-469
+internal/app/series.go
+  s_46c8b2a3c49b90::t_db64aa92cad230 188-195,369-371
+internal/app/app.go
+  s_46c8b2a3c49b90::t_e0191d07750fb7 36-48
+internal/app/write_semantics_test.go
+  s_46c8b2a3c49b90::t_4ca457b607bc77 1-150,153-183
+  s_46c8b2a3c49b90::t_aef529d267c687 151-152
+internal/testkit/testkit.go
+  s_46c8b2a3c49b90::t_447ecd8177a7ea 1-299
+internal/app/authz_test.go
+  s_46c8b2a3c49b90::t_141e1a0e5f3295 1-152
+internal/app/contention_test.go
+  s_46c8b2a3c49b90::t_816e7a328f2f26 1-7,9-30,55-167,169-184,186-199
+  s_46c8b2a3c49b90::t_bfdaec76ad271f 8,168,185
+  s_46c8b2a3c49b90::t_25cb949ad97982 31-54
+internal/app/scale_test.go
+  s_46c8b2a3c49b90::t_d63c5d18bdd6ef 1-8,10-155,157-159
+  s_46c8b2a3c49b90::t_d5f34c001e66d2 9,156
+go.sum
+  s_46c8b2a3c49b90::t_e1ae82cd15ed73 21-22,33-34,41-46,54-55,91-92,114-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2214cd9017c54ea2cf866a6f21adc59550c2c4e0",
+  "prompts": {},
+  "sessions": {
+    "s_46c8b2a3c49b90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15a7dfe8-da98-44f6-8cd6-200f8a9063e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nuwan Priyamal <42827296+nuwanpriyamal@users.noreply.github.com>"
+    }
+  }
+}
