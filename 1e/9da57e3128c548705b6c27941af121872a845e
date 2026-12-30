@@ -1,0 +1,57 @@
+migrations/0002_dependencies_agent_runs.up.sql
+  s_46c8b2a3c49b90::t_b87d6b4426d44f 1-39
+internal/app/sessions.go
+  s_46c8b2a3c49b90::t_2ee6ddea60cb79 417,578
+  s_46c8b2a3c49b90::t_103ce5d3c99a05 34,132-145,163-166,293,335-337,445,534,555-560,562-563
+  s_46c8b2a3c49b90::t_52e38dc60725dc 561
+internal/app/dependencies.go
+  s_46c8b2a3c49b90::t_f5093d07ecf3c4 1-99
+internal/app/agentruns.go
+  s_46c8b2a3c49b90::t_9e7f66f3be1312 4,14,51,93,130,218-222
+  s_46c8b2a3c49b90::t_7249256da1daa2 1-3,5-13,15-50,52-92,94-129,131-217,223
+cmd/server/main.go
+  s_46c8b2a3c49b90::t_47aa075bd27d20 18,22
+  s_46c8b2a3c49b90::t_9e7f66f3be1312 91-96
+internal/agent/agent.go
+  s_46c8b2a3c49b90::t_32f4d3101a575b 188,190,226-227,243,245-246
+internal/app/app.go
+  s_46c8b2a3c49b90::t_9e7f66f3be1312 22,38-40,81-86
+  s_46c8b2a3c49b90::t_8956b153c5b5bd 87
+api/openapi.yaml
+  s_46c8b2a3c49b90::t_eef2017eb4997b 339,486,489,491-493,499,565-647,681-682,725-726,728-763,855,870-873,891,906,980-1058
+  s_46c8b2a3c49b90::t_4c38c1ddb5103c 1059
+internal/app/copilot_test.go
+  s_46c8b2a3c49b90::t_2b85680998858e 1-330,332-402,404-430
+  s_46c8b2a3c49b90::t_9d6784e6cc6598 331,403
+internal/copilot/copilot.go
+  s_46c8b2a3c49b90::t_4b7236f8fff788 1-241,244-245,247-279,282-654
+  s_46c8b2a3c49b90::t_580db30b22f699 242-243,246,280-281
+internal/authn/authn.go
+  s_46c8b2a3c49b90::t_32f4d3101a575b 70,84-85
+internal/app/seam_test.go
+  s_46c8b2a3c49b90::t_79ad3b045a74e3 1-141,145-164
+  s_46c8b2a3c49b90::t_a0f66355744601 142-144
+internal/app/invitations.go
+  s_46c8b2a3c49b90::t_ca25d17540d756 11,29-39,48-54,59-98,101,105-112,114-124
+internal/copilot/offline.go
+  s_46c8b2a3c49b90::t_47aa075bd27d20 174
+  s_46c8b2a3c49b90::t_2453e1b15ba820 1-173,175-416
+migrations/0002_dependencies_agent_runs.down.sql
+  s_46c8b2a3c49b90::t_710be720899796 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1e9da57e3128c548705b6c27941af121872a845e",
+  "prompts": {},
+  "sessions": {
+    "s_46c8b2a3c49b90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15a7dfe8-da98-44f6-8cd6-200f8a9063e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nuwan Priyamal <42827296+nuwanpriyamal@users.noreply.github.com>"
+    }
+  }
+}
