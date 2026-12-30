@@ -21,7 +21,7 @@ Brief: `~/Downloads/Take-Home Assignment — Event Management Platform.pdf`. Bud
 | Time | store `timestamptz` + event IANA `tz`; API returns UTC instant + local wall time + offset; seed includes DST-crossing events (e.g. America/New_York Mar 8 2026, Europe/London Oct 25 2026) |
 | Seed | Go script, `COPY` bulk insert: 50 events, 5k users, 50k invitations; hostile-description event included |
 | Agent | thin read-only CLI agent over the public API; LLM behind an interface (provider by env key); CI uses scripted fake model; 3 scripted scenarios |
-| CI | GitHub Actions: migrate, run server, contract test (schemathesis or openapi response validation middleware in tests), `go test ./...` |
+| CI | GitHub Actions: `make up && make seed && make test`, race run, served-spec diff, agent demo. Contract = kin-openapi validation of every request/response in tests |
 | Make | `make up && make seed && make test` under 5 min on clean Docker |
 
 ## Conventions
@@ -29,11 +29,11 @@ Brief: `~/Downloads/Take-Home Assignment — Event Management Platform.pdf`. Bud
 - Commits as repo-local identity (GitHub noreply), push to `nuwanpriyamal/event-management-platform` (private).
 
 ## Deliverables checklist
-- [ ] make up / seed / test on fresh clone
-- [ ] 3 ADRs (docs/adr)
-- [ ] AI-WORKFLOW.md (incl. one concrete wrong-code case)
-- [ ] TRADEOFFS.md
-- [ ] design diagram (docs/design.md, mermaid components + ERD)
+- [x] make up / seed / test on fresh clone
+- [x] 3 ADRs (docs/adr)
+- [x] AI-WORKFLOW.md (incl. one concrete wrong-code case)
+- [x] TRADEOFFS.md
+- [x] design diagram (docs/design.md, mermaid components + ERD)
 - [ ] git-ai notes pushed (`git push origin refs/notes/*`)
 
 ## Open (assumed, document in TRADEOFFS)

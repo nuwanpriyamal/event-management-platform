@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # Exactly what a reviewer runs.
+      - name: make up
+        run: make up
+      - name: make seed
+        run: make seed
+      - name: make test
+        run: make test
+
+      # The same suite again under the race detector.
+      - name: race
+        run: docker compose run --rm test go test -race -count=1 ./...
+
+      # The served document is the one the tests validated against.
+      - name: served spec matches the repository
+        run: curl -sf http://localhost:8080/openapi.yaml | diff - api/openapi.yaml
+
+      - name: agent demo (scripted, no model key)
+        run: make agent-demo
+
+      - name: logs on failure
+        if: failure()
+        run: docker compose logs --no-color

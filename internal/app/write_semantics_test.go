@@ -148,7 +148,7 @@ func TestBulkInvitePartialFailure(t *testing.T) {
 	if fmt.Sprint(statuses) != fmt.Sprint(want) {
 		t.Fatalf("statuses %v, want %v", statuses, want)
 	}
-	admin.SkipRequestValidation = true // deliberately violate the contract
+	admin.SkipRequestValidation = true                                         // deliberately violate the contract
 	bulk(admin, id, "short", [2]string{"z@p.example", "attendee"}).Expect(400) // key required and sane
 }
 
