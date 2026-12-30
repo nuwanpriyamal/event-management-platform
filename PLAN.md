@@ -34,7 +34,7 @@ Brief: `~/Downloads/Take-Home Assignment — Event Management Platform.pdf`. Bud
 - [x] AI-WORKFLOW.md (incl. one concrete wrong-code case)
 - [x] TRADEOFFS.md
 - [x] design diagram (docs/design.md, mermaid components + ERD)
-- [ ] git-ai notes pushed (`git push origin refs/notes/*`)
+- [x] git-ai notes pushed (`git push origin refs/notes/*`)
 
 ## Open (assumed, document in TRADEOFFS)
 - Speaker = event member (user) assigned to a session.
