@@ -1,0 +1,48 @@
+docs/adr/0001-scheduling-invariants-in-the-database.md
+  s_46c8b2a3c49b90::t_501de042850fd3 1-33
+internal/app/write_semantics_test.go
+  s_46c8b2a3c49b90::t_5d618a5947f66c 151
+cmd/seed/main.go
+  s_46c8b2a3c49b90::t_5d618a5947f66c 25,29-32
+docs/design.md
+  s_46c8b2a3c49b90::t_498824b706bb7a 1-82,169-173
+  s_46c8b2a3c49b90::t_07b9c84de6015e 83-168
+AI-WORKFLOW.md
+  s_46c8b2a3c49b90::t_e1d9793b185d05 1-74
+internal/agent/agent_test.go
+  s_46c8b2a3c49b90::t_8046f484e129b8 1-102
+internal/seeddata/seeddata.go
+  s_46c8b2a3c49b90::t_5d618a5947f66c 1-9
+docs/adr/0002-authorization-as-data-with-response-redaction.md
+  s_46c8b2a3c49b90::t_711a411a292c9b 35-37
+  s_46c8b2a3c49b90::t_e4f877a7043bae 1-34
+docs/adr/0003-bulk-invites-one-transaction-idempotency.md
+  s_46c8b2a3c49b90::t_fb3ac22017e78c 1-37
+internal/app/contract_test.go
+  s_46c8b2a3c49b90::t_711a411a292c9b 5-6
+  s_46c8b2a3c49b90::t_1aa85f6a5ac4b9 16-36
+TRADEOFFS.md
+  s_46c8b2a3c49b90::t_1c3141e307b0d3 1-64
+README.md
+  s_46c8b2a3c49b90::t_1b10d5dc36691c 1-66
+.github/workflows/ci.yml
+  s_46c8b2a3c49b90::t_d5697716d23d98 1-35
+PLAN.md
+  s_46c8b2a3c49b90::t_0462a8d4e48526 24,32-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "762481e0b2c7c81f7fb2a6dfc9a95b2d6ca9c602",
+  "prompts": {},
+  "sessions": {
+    "s_46c8b2a3c49b90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15a7dfe8-da98-44f6-8cd6-200f8a9063e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nuwan Priyamal <42827296+nuwanpriyamal@users.noreply.github.com>"
+    }
+  }
+}
