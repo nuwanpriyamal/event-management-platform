@@ -1,0 +1,887 @@
+openapi: 3.0.3
+info:
+  title: Event Management Platform API
+  version: 1.0.0
+  description: |
+    Events, sessions, rooms and people. Roles are per event (admin, contributor, attendee).
+
+    **Authentication**: an Ory Kratos session token in `X-Session-Token` (or `Authorization: Bearer`).
+
+    **Visibility**: response bodies depend on the caller's role on the event. Fields marked
+    "requires X" are omitted entirely when the caller's role lacks permission X.
+
+    **Time**: instants are RFC 3339 UTC. Every time also comes as `*_local`: RFC 3339 in the
+    event's zone with the offset in force. Inputs accept either an instant with explicit offset
+    (`starts_at`) or an event-local wall time without offset (`local_start`). A wall time that
+    does not exist (DST gap) or exists twice (DST overlap) is rejected with 422 rather than guessed.
+
+    **Concurrency**: versioned resources return an `ETag`. PATCH/DELETE require `If-Match`;
+    a stale version gets 412, a missing header 428.
+
+    **Pagination**: keyset. Pass `next_cursor` back as `cursor`. Stable under concurrent inserts.
+servers:
+  - url: http://localhost:8080
+security:
+  - sessionToken: []
+  - bearer: []
+
+paths:
+  /healthz:
+    get:
+      summary: Liveness and database reachability
+      security: []
+      responses:
+        "204": { description: Healthy }
+        "503": { $ref: "#/components/responses/Problem" }
+
+  /openapi.yaml:
+    get:
+      summary: This document
+      security: []
+      responses:
+        "200":
+          description: OpenAPI document
+          content:
+            application/yaml:
+              schema: { type: string }
+
+  /me:
+    get:
+      summary: The authenticated user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, email, display_name]
+                properties:
+                  id: { type: string, format: uuid }
+                  email: { type: string }
+                  display_name: { type: string }
+        "401": { $ref: "#/components/responses/Problem" }
+
+  /events:
+    get:
+      summary: Events the caller is a member of, ordered by start
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of events
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/Event" } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+    post:
+      summary: Create an event; the caller becomes its admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventCreate" }
+      responses:
+        "201":
+          description: Created
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}:
+    parameters: [{ $ref: "#/components/parameters/EventID" }]
+    get:
+      summary: Read an event (requires event.read)
+      parameters:
+        - name: include
+          in: query
+          description: Comma-separated expansions. `members` requires member.read and is omitted otherwise.
+          schema: { type: string, example: "members,rooms,sessions" }
+      responses:
+        "200":
+          description: The event
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      summary: Update an event (requires event.update). JSON Merge Patch semantics.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventPatch" }
+      responses:
+        "200":
+          description: Updated
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "412": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+    delete:
+      summary: Delete an event (requires event.delete)
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "412": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/members:
+    parameters: [{ $ref: "#/components/parameters/EventID" }]
+    get:
+      summary: The roster (requires member.read)
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of members
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/Member" } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/members/{userID}:
+    parameters:
+      - $ref: "#/components/parameters/EventID"
+      - name: userID
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      summary: Set a member's role (requires member.manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              additionalProperties: false
+              properties:
+                role: { type: string, example: contributor }
+      responses:
+        "200":
+          description: Member
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Member" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      summary: Remove a member (requires member.manage)
+      responses:
+        "204": { description: Removed }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/rooms:
+    parameters: [{ $ref: "#/components/parameters/EventID" }]
+    get:
+      summary: Rooms (requires room.read)
+      responses:
+        "200":
+          description: All rooms of the event
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/Room" } }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      summary: Create a room (requires room.write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                capacity: { type: integer, minimum: 1, nullable: true }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Room" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/rooms/availability:
+    parameters: [{ $ref: "#/components/parameters/EventID" }]
+    get:
+      summary: Which rooms are free for a slot (requires room.read). Advisory; booking is what is enforced.
+      parameters:
+        - { name: starts_at, in: query, schema: { type: string, format: date-time } }
+        - { name: ends_at, in: query, schema: { type: string, format: date-time } }
+        - { name: local_start, in: query, schema: { $ref: "#/components/schemas/LocalTime" } }
+        - { name: local_end, in: query, schema: { $ref: "#/components/schemas/LocalTime" } }
+      responses:
+        "200":
+          description: Rooms with availability
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: "#/components/schemas/Room"
+                            - type: object
+                              required: [free]
+                              properties:
+                                free: { type: boolean }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/rooms/{roomID}:
+    parameters:
+      - $ref: "#/components/parameters/EventID"
+      - { name: roomID, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Delete a room (requires room.write). Sessions in it keep their time and lose the room.
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/sessions:
+    parameters: [{ $ref: "#/components/parameters/EventID" }]
+    get:
+      summary: Sessions ordered by start (requires session.read)
+      description: Related rooms and speakers are fetched with a constant number of queries, whatever the page size.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - { name: from, in: query, description: Sessions ending after this instant, schema: { type: string, format: date-time } }
+        - { name: to, in: query, description: Sessions starting before this instant, schema: { type: string, format: date-time } }
+        - { name: include, in: query, description: "room,speakers", schema: { type: string } }
+      responses:
+        "200":
+          description: A page of sessions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/Session" } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      summary: Create a session (requires session.write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionCreate" }
+      responses:
+        "201":
+          description: Created
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: Room or speaker already booked; `details.conflicts` lists the blocking sessions
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/sessions/{sessionID}:
+    parameters:
+      - $ref: "#/components/parameters/EventID"
+      - { name: sessionID, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Read a session (requires session.read)
+      parameters:
+        - { name: include, in: query, description: "room,speakers", schema: { type: string } }
+      responses:
+        "200":
+          description: The session
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      summary: Update a session (requires session.write). JSON Merge Patch; absent = unchanged, null = clear.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionPatch" }
+      responses:
+        "200":
+          description: Updated
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "412": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+    delete:
+      summary: Delete a session (requires session.write). Deleting a series occurrence records a cancellation.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "412": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/series:
+    parameters: [{ $ref: "#/components/parameters/EventID" }]
+    post:
+      summary: Create a recurring session series (requires session.write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeriesCreate" }
+      responses:
+        "201":
+          description: Created with materialised occurrences
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Series" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/series/{seriesID}:
+    parameters:
+      - $ref: "#/components/parameters/EventID"
+      - { name: seriesID, in: path, required: true, schema: { type: string } }
+    get:
+      summary: A series with its revision history, exceptions and occurrences (requires session.read)
+      responses:
+        "200":
+          description: The series
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Series" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/series/{seriesID}/revisions:
+    parameters:
+      - $ref: "#/components/parameters/EventID"
+      - { name: seriesID, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Change the rule from a local date-time onwards (requires session.write)
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeriesRevisionCreate" }
+      responses:
+        "200":
+          description: The series after the change
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Series" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "412": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/series/{seriesID}/exceptions:
+    parameters:
+      - $ref: "#/components/parameters/EventID"
+      - { name: seriesID, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Cancel one occurrence (requires session.write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [occurrence_local, kind]
+              additionalProperties: false
+              properties:
+                occurrence_local: { $ref: "#/components/schemas/LocalTime" }
+                kind: { type: string, enum: [cancelled] }
+      responses:
+        "200":
+          description: The series after the change
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Series" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/invitations:
+    parameters: [{ $ref: "#/components/parameters/EventID" }]
+    get:
+      summary: Invitations in creation order (requires invitation.read)
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of invitations
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/Invitation" } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/invitations/bulk:
+    parameters: [{ $ref: "#/components/parameters/EventID" }]
+    post:
+      summary: Invite many people at once (requires invitation.create.<role> per item)
+      description: |
+        Idempotent per `Idempotency-Key`: a retry returns the stored result (header
+        `Idempotent-Replayed: true`) and sends no email. Items succeed or fail independently;
+        the response gives every item's outcome. The batch never stops partway: either the
+        whole outcome commits or nothing does.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invitations]
+              additionalProperties: false
+              properties:
+                invitations:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [email, role]
+                    additionalProperties: false
+                    properties:
+                      email: { type: string }
+                      role: { type: string }
+      responses:
+        "200":
+          description: Per-item outcome
+          headers:
+            Idempotent-Replayed:
+              schema: { type: string, enum: ["true"] }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkInviteResult" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+
+  /invitations/{invitationID}/accept:
+    parameters:
+      - { name: invitationID, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Accept an invitation addressed to the caller's email (idempotent)
+      responses:
+        "200":
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /events/{eventID}/audit:
+    parameters: [{ $ref: "#/components/parameters/EventID" }]
+    get:
+      summary: Append-only audit log, newest first (requires audit.read)
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of audit entries
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageMeta"
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+components:
+  securitySchemes:
+    sessionToken: { type: apiKey, in: header, name: X-Session-Token }
+    bearer: { type: http, scheme: bearer }
+
+  parameters:
+    EventID:
+      name: eventID
+      in: path
+      required: true
+      schema: { type: string }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's next_cursor
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: ETag from the last read. Required; omitted -> 428 (declared optional so the 428 path is testable).
+      schema: { type: string }
+
+  headers:
+    ETag:
+      description: Version of the resource, for If-Match
+      schema: { type: string }
+
+  responses:
+    Problem:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          description: |
+            Stable reason: bad_request, validation, unauthenticated, forbidden, not_found,
+            room_conflict, speaker_conflict, version_mismatch, precondition_required,
+            nonexistent_local_time, ambiguous_local_time, outside_event, last_admin,
+            duplicate_room, idempotency_key_required, idempotency_key_reused, invitation_revoked, internal
+        detail: { type: string }
+        details: { type: object, additionalProperties: true }
+
+    PageMeta:
+      type: object
+      required: [next_cursor]
+      properties:
+        next_cursor: { type: string, nullable: true }
+
+    LocalTime:
+      type: string
+      description: Event-local wall time without offset
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$'
+      example: "2026-03-08T09:00:00"
+
+    Person:
+      type: object
+      required: [id, display_name]
+      properties:
+        id: { type: string, format: uuid }
+        display_name: { type: string }
+        email: { type: string, description: "requires member.email.read" }
+
+    Member:
+      allOf:
+        - $ref: "#/components/schemas/Person"
+        - type: object
+          required: [role, joined_at]
+          properties:
+            role: { type: string }
+            joined_at: { type: string, format: date-time }
+
+    Room:
+      type: object
+      required: [id, event_id, name, capacity]
+      properties:
+        id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        name: { type: string }
+        capacity: { type: integer, nullable: true }
+
+    Event:
+      type: object
+      required: [id, title, description, timezone, starts_at, ends_at, starts_at_local, ends_at_local, my_role, version, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        timezone: { type: string, example: America/New_York }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        starts_at_local: { type: string, format: date-time }
+        ends_at_local: { type: string, format: date-time }
+        my_role: { type: string }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        members:
+          type: array
+          description: "with include=members; requires member.read"
+          items: { $ref: "#/components/schemas/Member" }
+        rooms:
+          type: array
+          items: { $ref: "#/components/schemas/Room" }
+        sessions:
+          type: array
+          items: { $ref: "#/components/schemas/Session" }
+
+    EventCreate:
+      type: object
+      required: [title, timezone]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, nullable: true }
+        timezone: { type: string, description: IANA zone name }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        local_start: { $ref: "#/components/schemas/LocalTime" }
+        local_end: { $ref: "#/components/schemas/LocalTime" }
+
+    EventPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, nullable: true }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        local_start: { $ref: "#/components/schemas/LocalTime" }
+        local_end: { $ref: "#/components/schemas/LocalTime" }
+
+    Session:
+      type: object
+      required: [id, event_id, title, description, room_id, series_id, occurrence_local, starts_at, ends_at, starts_at_local, ends_at_local, timezone, speaker_ids, version]
+      properties:
+        id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        room_id: { type: string, format: uuid, nullable: true }
+        series_id: { type: string, format: uuid, nullable: true }
+        occurrence_local: { type: string, nullable: true }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        starts_at_local: { type: string, format: date-time }
+        ends_at_local: { type: string, format: date-time }
+        timezone: { type: string }
+        speaker_ids: { type: array, items: { type: string, format: uuid } }
+        version: { type: integer }
+        room: { $ref: "#/components/schemas/Room" }
+        speakers: { type: array, items: { $ref: "#/components/schemas/Person" } }
+
+    SessionCreate:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, nullable: true }
+        room_id: { type: string, nullable: true }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        local_start: { $ref: "#/components/schemas/LocalTime" }
+        local_end: { $ref: "#/components/schemas/LocalTime" }
+        speaker_ids: { type: array, items: { type: string } }
+
+    SessionPatch:
+      type: object
+      additionalProperties: false
+      description: Absent field = unchanged; null = clear (only nullable fields).
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, nullable: true }
+        room_id: { type: string, nullable: true }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        local_start: { $ref: "#/components/schemas/LocalTime" }
+        local_end: { $ref: "#/components/schemas/LocalTime" }
+        speaker_ids: { type: array, nullable: true, items: { type: string } }
+
+    SeriesCreate:
+      type: object
+      required: [title, rrule, local_start, duration_minutes]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, nullable: true }
+        room_id: { type: string, nullable: true }
+        rrule: { type: string, example: "FREQ=WEEKLY;BYDAY=TU;COUNT=6" }
+        local_start: { $ref: "#/components/schemas/LocalTime" }
+        duration_minutes: { type: integer, minimum: 1, maximum: 1440 }
+
+    SeriesRevisionCreate:
+      type: object
+      required: [effective_from]
+      additionalProperties: false
+      properties:
+        effective_from: { $ref: "#/components/schemas/LocalTime" }
+        rrule: { type: string }
+        local_start: { $ref: "#/components/schemas/LocalTime" }
+        duration_minutes: { type: integer, minimum: 1, maximum: 1440 }
+        room_id: { type: string, nullable: true }
+        title: { type: string }
+        description: { type: string, nullable: true }
+
+    Series:
+      type: object
+      required: [id, event_id, title, version, revisions, exceptions, occurrences]
+      properties:
+        id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        title: { type: string }
+        version: { type: integer }
+        revisions:
+          type: array
+          items:
+            type: object
+            required: [revision, effective_from, rrule, local_start, duration_minutes, room_id, title, description, changed_by, changed_at]
+            properties:
+              revision: { type: integer }
+              effective_from: { type: string }
+              rrule: { type: string }
+              local_start: { type: string }
+              duration_minutes: { type: integer }
+              room_id: { type: string, nullable: true }
+              title: { type: string }
+              description: { type: string, nullable: true }
+              changed_by: { type: string, nullable: true }
+              changed_at: { type: string, format: date-time }
+        exceptions:
+          type: array
+          items:
+            type: object
+            required: [occurrence_local, kind]
+            properties:
+              occurrence_local: { type: string }
+              kind: { type: string, enum: [cancelled, modified] }
+        occurrences:
+          type: array
+          items: { $ref: "#/components/schemas/Session" }
+
+    Invitation:
+      type: object
+      required: [id, event_id, role, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        email: { type: string, description: "requires member.email.read" }
+        role: { type: string }
+        status: { type: string, enum: [pending, accepted, revoked] }
+        created_at: { type: string, format: date-time }
+
+    BulkInviteResult:
+      type: object
+      required: [summary, results]
+      properties:
+        summary:
+          type: object
+          additionalProperties: { type: integer }
+        results:
+          type: array
+          items:
+            type: object
+            required: [index, email, status]
+            properties:
+              index: { type: integer }
+              email: { type: string }
+              status:
+                type: string
+                enum: [created, already_invited, already_member, duplicate_in_request, invalid, forbidden]
+              invitation_id: { type: string, format: uuid }
+              error: { type: string }
+
+    AuditEntry:
+      type: object
+      required: [id, at, actor_id, entity, entity_id, action, before, after]
+      properties:
+        id: { type: integer, format: int64 }
+        at: { type: string, format: date-time }
+        actor_id: { type: string, format: uuid, nullable: true }
+        entity: { type: string }
+        entity_id: { type: string }
+        action: { type: string, enum: [insert, update, delete] }
+        before: { type: object, nullable: true, additionalProperties: true }
+        after: { type: object, nullable: true, additionalProperties: true }

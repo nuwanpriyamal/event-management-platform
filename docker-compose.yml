@@ -1,0 +1,100 @@
+name: events
+
+x-kratos: &kratos
+  image: oryd/kratos:v1.3.1
+  environment:
+    DSN: postgres://postgres:postgres@postgres:5432/kratos?sslmode=disable&max_conns=20
+  volumes:
+    - ./deploy/kratos:/etc/config/kratos:ro
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://postgres:postgres@postgres:5432/events?sslmode=disable
+  KRATOS_PUBLIC_URL: http://kratos:4433
+  KRATOS_ADMIN_URL: http://kratos:4434
+  API_URL: http://api:8080
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: events
+    command: ["postgres", "-c", "max_connections=300"]
+    volumes:
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql
+    ports: ["55432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d events && psql -U postgres -lqt | cut -d'|' -f1 | grep -qw kratos"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  kratos-migrate:
+    <<: *kratos
+    command: migrate sql -e --yes
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  kratos:
+    <<: *kratos
+    command: serve -c /etc/config/kratos/kratos.yml --dev
+    depends_on:
+      kratos-migrate: { condition: service_completed_successfully }
+    ports: ["4433:4433"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4434/admin/health/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: { context: ., target: runtime }
+    image: events-app:local
+    environment: *app-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      kratos: { condition: service_healthy }
+    ports: ["8080:8080"]
+    healthcheck:
+      test: ["CMD", "/app/server", "healthcheck"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot tools (make seed / make test / make agent). Not started by `up`.
+  seed:
+    image: events-app:local
+    profiles: [tools]
+    command: ["/app/seed"]
+    environment: *app-env
+    depends_on:
+      api: { condition: service_healthy }
+
+  agent:
+    image: events-app:local
+    profiles: [tools]
+    entrypoint: ["/app/agent"]
+    environment:
+      <<: *app-env
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    stdin_open: true
+    tty: true
+    depends_on:
+      api: { condition: service_healthy }
+
+  test:
+    build: { context: ., target: test }
+    image: events-test:local
+    profiles: [tools]
+    environment:
+      <<: *app-env
+      # Tests create their own throwaway databases on this server.
+      TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@postgres:5432/postgres?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+      kratos: { condition: service_healthy }
+
+volumes:
+  pgdata:
