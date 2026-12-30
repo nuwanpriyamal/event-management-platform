@@ -52,13 +52,32 @@ services:
   api:
     build: { context: ., target: runtime }
     image: events-app:local
-    environment: *app-env
     depends_on:
       postgres: { condition: service_healthy }
       kratos: { condition: service_healthy }
+    environment:
+      <<: *app-env
+      # Optional: with a key the agent uses the Messages API; without, a deterministic planner.
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
     ports: ["8080:8080"]
     healthcheck:
       test: ["CMD", "/app/server", "healthcheck"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # The web client: http://localhost:3000
+  web:
+    build: { context: ., dockerfile: web/Dockerfile, target: runtime }
+    image: events-web:local
+    depends_on:
+      api: { condition: service_healthy }
+      kratos: { condition: service_healthy }
+    ports: ["3000:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -96,6 +115,11 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       kratos: { condition: service_healthy }
+
+  web-test:
+    build: { context: ., dockerfile: web/Dockerfile, target: test }
+    image: events-web-test:local
+    profiles: [tools]
 
 volumes:
   pgdata:

@@ -1,0 +1,44 @@
+{
+  "name": "event-platform-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "gen": "openapi-typescript ../api/openapi.yaml -o src/api/schema.gen.ts",
+    "gen:check": "openapi-typescript ../api/openapi.yaml -o /tmp/schema.check.ts && diff -q /tmp/schema.check.ts src/api/schema.gen.ts",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.5.6",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
+    "@tanstack/react-virtual": "^3.15.5",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.96.0",
+    "openapi-fetch": "^0.17.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "openapi-typescript": "^7.13.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

@@ -6,7 +6,7 @@ Brief: `~/Downloads/Take-Home Assignment — Event Management Platform.pdf`. Bud
 
 | Topic | Decision |
 |---|---|
-| Track | **Backend (Track 1)**; go-further = **recurring sessions** (RRULE + exceptions + schedule history) |
+| Track | Foundation + **Fullstack (Track 3)**; backend built to the Track 1 bar first (incl. recurring sessions) |
 | Stack | Go 1.2x, chi router, oapi-codegen (spec-first), goqu + sqlx + pgx, Postgres 18, golang-migrate SQL files |
 | Auth | **Ory Kratos** in docker-compose (API flows, session tokens); server resolves `X-Session-Token` via `/sessions/whoami` |
 | Authz | one middleware + policy table `role_permissions(role, permission)` + field-level response filtering by permission (e.g. `event.roster.read`, `user.email.read`) |

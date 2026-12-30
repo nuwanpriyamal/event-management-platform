@@ -1,8 +1,10 @@
 # Event Management Platform
 
 Go · REST/JSON · OpenAPI 3 · goqu · sqlx + pgx · **PostgreSQL 18** · SQL migrations · Ory Kratos
+Web: TanStack Router + Vite · TypeScript · Tailwind · shadcn · types generated from the OpenAPI spec
 
-Track: **Backend** (data correctness under load), going further on **recurring sessions**.
+Track: **Foundation + Fullstack (Track 3)**. The backend is built to the Track 1 correctness bar
+(it is what lets the client recover from rejected optimistic writes).
 See [TRADEOFFS.md](TRADEOFFS.md), [AI-WORKFLOW.md](AI-WORKFLOW.md), [docs/design.md](docs/design.md) and [docs/adr](docs/adr).
 
 ## Run it
@@ -11,9 +13,29 @@ See [TRADEOFFS.md](TRADEOFFS.md), [AI-WORKFLOW.md](AI-WORKFLOW.md), [docs/design
 make up && make seed && make test
 ```
 
-Needs only Docker. `make up` starts Postgres 18, Kratos and the API (port 8080) and waits until healthy.
-`make seed` loads 50 events, 5,000 users and 50,000 invitations. `make test` runs the suite in a container
-against the running stack. `make down` removes everything, including volumes.
+Needs only Docker. `make up` starts Postgres 18, Kratos, the API (port 8080) and the web client
+(**http://localhost:3000**) and waits until healthy. `make seed` loads 50 events, 5,000 users and 50,000
+invitations. `make test` runs the Go suite (unit, integration, contract, agent) against the running stack,
+then the web checks (generated types match the spec, typecheck, unit tests). `make down` removes
+everything, including volumes. `make web-dev` runs the client with hot reload on :5173 (Node 22).
+
+## The web client
+
+Open http://localhost:3000 and sign in as alice (prefilled). Open **Spring Forward Summit (NYC)**:
+
+- **Schedule** — a week in the event's zone, rooms as lanes, dependency arrows (one is violated on
+  purpose: red dashed), "clocks change" on 8 March. Drag a card: the ghost predicts room/speaker clashes.
+  Drop it on a taken slot → it snaps back, your attempt stays as a red ghost with the reason and the free
+  rooms to use instead. Edit the same session from another tab (or `curl`) and then drag it → you see their
+  version next to yours and can re-apply your move on top.
+- **Invitations** — 1,000 for this event, 50k overall, rendered virtually. Filter, scroll far, copy the
+  URL into another window: same filters, same top row.
+- **Agent** — e.g. `move Room A: Keynote from 2026-03-07 14:30 to 16:00`. Reads stream in; the write
+  waits in an approval card that shows the exact request (method, path, If-Match, body). Approve, deny
+  with a reason, or type "wait, use Room B" while it waits. Deletes need you to type `delete`. Sign in as
+  carol (attendee) and the same request fails with 403 and is reported as not applied. Without
+  `LLM_API_KEY` the server uses a deterministic planner for a few command shapes; with
+  `LLM_API_KEY` / `LLM_MODEL` set for `make up` it uses the Messages API.
 
 Demo logins (password `events-demo-pass`):
 
@@ -53,7 +75,17 @@ is interactive.
 | Bulk invite retries / partial failure | `Idempotency-Key` + per-item outcomes + outbox, one transaction | `TestBulkInviteRetryDoesNotDoubleSend`, `...ConcurrentRetries`, `...PartialFailure` |
 | Audit | triggers write before/after + actor; updates/deletes/truncate refused | `TestAuditIsAppendOnlyAndAttributed` |
 | Recurring sessions | rule revisions + exceptions, expanded in local wall time | `TestSeriesKeepsLocalTimeAcrossDST`, `TestSeriesConflictNamesTheOccurrence` |
-| Agent | read-only client, injection surfacing, bounded loop | `internal/agent/agent_test.go` |
+| Agent (CLI) | read-only client, injection surfacing, bounded loop | `internal/agent/agent_test.go` |
+| **Track 3** | | |
+| Types generated from the spec | `openapi-typescript` → `web/src/api/schema.gen.ts`; `make test` fails if it is stale | `npm run gen:check` |
+| Errors the client can act on | 409 `details.free_rooms`, 412 `details.current` + `current_etag` | `TestRoomConflictSuggestsFreeRooms`, `TestStaleEditReturnsTheCurrentSession` |
+| Optimistic move, honest recovery | drafts overlaid on server rows; rejection keeps the attempt as a ghost | `web/src/features/schedule/model.test.ts` |
+| Conflicts / dependencies visible | predicted clashes while dragging; dependency edges by instant | `model.test.ts`, `TestDependenciesRejectCyclesAndRoundTrip` |
+| 50k without loading them all | keyset both directions + virtual list; position in the URL | `TestInvitationPagingBothWaysWithFilters` |
+| Agent writes need approval (gate on the server) | stored requests sent only on a decision; `If-Match` pinned | `TestAgentApprovedWriteHappensOnlyAfterApproval` (asserts call order) |
+| Denial, interruption, multi-write preview, delete confirmation | | `TestAgentDenied…`, `TestAgentDoesNotRepeatADeniedChange`, `TestAgentInterruptionIsAbsorbedNotRestarted`, `TestAgentMultiWriteIsPreviewedWhole`, `TestAgentDestructiveNeedsTypedConfirmation` |
+| Acts as the user; conflict recovery; budget; injection; cancel | | `TestAgentActsWithTheUsersOwnPermissions`, `TestAgentRecoversFromRoomConflict`, `TestAgentBudgetExhaustionIsReported`, `TestAgentSurfacesInjectionInEventData`, `TestAgentCancelWhileAwaitingApprovalAppliesNothing` |
+| Streaming / approval state survives reconnects | client state derived from the log; SSE parser | `web/src/features/agent/log.test.ts` |
 
 ## Layout
 
@@ -63,6 +95,8 @@ migrations/             SQL migrations (embedded, applied on server start)
 cmd/server              HTTP API          cmd/seed   data generator          cmd/agent   text agent
 internal/app            handlers + SQL    internal/authz  policy + redaction  internal/authn  Kratos session check
 internal/timex          local time ↔ instant, DST-safe                         internal/httpx  Optional[T], problems
-internal/agent          agent loop, tools, scripted scenarios                  internal/testkit  in-process server + contract client
+internal/agent          CLI agent loop, tools, scripted scenarios              internal/testkit  in-process server + contract client
+internal/copilot        server-side agent runs: approval gate, run log, offline planner
+web/                    React client: src/router.tsx (routes, loaders, search params), src/features/{schedule,invitations,agent}
 deploy/                 Kratos config, Postgres init
 ```

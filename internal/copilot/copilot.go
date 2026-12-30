@@ -553,7 +553,56 @@ func (m *Manager) read(ctx context.Context, r *run, call agent.ToolCall) agent.M
 	for _, wmsg := range agent.ScanForInjection(call, body) {
 		m.append(ctx, r, "warning", map[string]any{"text": wmsg})
 	}
-	return agent.Message{Role: "tool", ToolCallID: call.ID, Text: fmt.Sprintf("<api_response status=%d untrusted_data=\"true\">\n%s\n</api_response>", status, truncate(body, 12000))}
+	return agent.Message{Role: "tool", ToolCallID: call.ID, Text: fmt.Sprintf("<api_response status=%d untrusted_data=\"true\">\n%s\n</api_response>", status, forModel(body, modelBudget))}
+}
+
+// modelBudget caps what one tool result may add to the model's context.
+const modelBudget = 24000
+
+// compactFields is what the model needs from a list item; the UI log keeps the full body.
+var compactFields = []string{"id", "title", "name", "starts_at_local", "ends_at_local", "timezone", "room_id", "speaker_ids", "depends_on", "version", "my_role", "description", "capacity"}
+
+// forModel shrinks a response for the model without breaking it: list items
+// are projected to the fields above and dropped from the end, never cut
+// mid-value, and the result says how many were left out. Cutting raw bytes
+// produced invalid JSON on real data, and the planner re-read forever.
+func forModel(body string, budget int) string {
+	var page map[string]any
+	if json.Unmarshal([]byte(body), &page) != nil {
+		return truncate(body, budget)
+	}
+	items, ok := page["items"].([]any)
+	if !ok {
+		if len(body) <= budget {
+			return body
+		}
+		return truncate(body, budget)
+	}
+	for i, it := range items {
+		m, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		c := map[string]any{}
+		for _, k := range compactFields {
+			if v, ok := m[k]; ok {
+				c[k] = v
+			}
+		}
+		items[i] = c
+	}
+	total := len(items)
+	for {
+		page["items"] = items
+		if len(items) < total {
+			page["omitted_items"] = total - len(items)
+		}
+		b, _ := json.Marshal(page)
+		if len(b) <= budget || len(items) == 0 {
+			return string(b)
+		}
+		items = items[:len(items)*9/10]
+	}
 }
 
 // prepare turns write calls into the exact requests that would be sent.

@@ -39,8 +39,11 @@ func (OfflinePlanner) Next(_ context.Context, _ string, tr []agent.Message, _ []
 	in := parseIntent(userTexts(tr))
 	sessions, rooms := latestJSON(tr, "list_sessions"), latestJSON(tr, "list_rooms")
 
-	// 1. Gather facts.
+	// 1. Gather facts (once: if the reads did not parse, say so rather than loop).
 	if sessions == nil || rooms == nil {
+		if countCalls(tr, "list_sessions") > 0 {
+			return agent.Reply{Text: "I couldn't read the schedule, so I've stopped without changing anything."}, nil
+		}
 		return agent.Reply{Text: "Looking at the schedule and rooms.", ToolCalls: []agent.ToolCall{
 			{ID: callID(tr, "s"), Name: "list_sessions", Input: map[string]string{"event_id": eventID}},
 			{ID: callID(tr, "r"), Name: "list_rooms", Input: map[string]string{"event_id": eventID}},
@@ -52,7 +55,7 @@ func (OfflinePlanner) Next(_ context.Context, _ string, tr []agent.Message, _ []
 	if len(last) > 0 && !lastIsUser(tr) {
 		switch {
 		case allPrefix(last, "APPLIED"):
-			return agent.Reply{Text: "Done. " + in.describe() + "."}, nil
+			return agent.Reply{Text: "Done: " + in.describe(true) + "."}, nil
 		case anyPrefix(last, "DENIED"):
 			return agent.Reply{Text: "Understood, I won't make that change. Tell me what to do instead (for example \"use Room B\" or \"make it 10:30\") in a new request."}, nil
 		case anyPrefix(last, "REJECTED"):
@@ -91,6 +94,15 @@ func (OfflinePlanner) Next(_ context.Context, _ string, tr []agent.Message, _ []
 	}
 
 	matches := findSessions(items, in.title)
+	if in.from != "" {
+		var at []map[string]any
+		for _, m := range matches {
+			if strings.HasPrefix(str(m, "starts_at_local"), in.from) {
+				at = append(at, m)
+			}
+		}
+		matches = at
+	}
 	switch len(matches) {
 	case 0:
 		return agent.Reply{Text: fmt.Sprintf("I couldn't find a session matching %q.", in.title)}, nil
@@ -103,7 +115,7 @@ func (OfflinePlanner) Next(_ context.Context, _ string, tr []agent.Message, _ []
 			}
 			names = append(names, fmt.Sprintf("%q at %s", str(s, "title"), str(s, "starts_at_local")[:16]))
 		}
-		return agent.Reply{Text: fmt.Sprintf("%d sessions match %q: %s. Which one? Reply with a more specific title.", len(matches), in.title, strings.Join(names, "; "))}, nil
+		return agent.Reply{Text: fmt.Sprintf("%d sessions match %q: %s. Which one? Ask again naming its start, e.g. \"move %s from %s to …\".", len(matches), in.title, strings.Join(names, "; "), in.title, strings.Replace(str(matches[0], "starts_at_local")[:16], "T", " ", 1))}, nil
 	}
 	target := matches[0]
 
@@ -162,7 +174,7 @@ func (OfflinePlanner) Next(_ context.Context, _ string, tr []agent.Message, _ []
 			calls = append(calls[1:], calls[0]) // target last: its new slot is freed by the others first
 		}
 	}
-	text := "Proposing: " + in.describe() + "."
+	text := "Proposed for your approval: " + in.describe(false) + "."
 	if in.recovered {
 		text = fmt.Sprintf("That room was taken; %s is free at that time, so I'm proposing it instead.", in.room)
 	}
@@ -171,15 +183,17 @@ func (OfflinePlanner) Next(_ context.Context, _ string, tr []agent.Message, _ []
 
 type intent struct {
 	kind, title, date, clock, room string
+	from                           string // optional "YYYY-MM-DD HH:MM" picking one of several same-titled sessions
 	shift, recovered               bool
 }
 
-func (in intent) describe() string {
+func (in intent) describe(done bool) string {
+	verb := map[bool]string{true: "moved ", false: "move "}[done]
 	switch in.kind {
 	case "delete":
-		return "deleted " + in.title
+		return map[bool]string{true: "deleted ", false: "delete "}[done] + in.title
 	case "move":
-		s := "moved " + in.title + " to "
+		s := verb + in.title + " to "
 		if in.date != "" {
 			s += in.date + " "
 		}
@@ -207,6 +221,7 @@ func (in intent) triedFreeRoom(tr []agent.Message) bool {
 var (
 	reMove   = regexp.MustCompile(`(?i)^\s*(?:move|reschedule)\s+(?:the\s+)?(.+?)\s+to\s+(?:(\d{4}-\d{2}-\d{2})\s*(?:at\s+)?)?(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)(?:\s+in\s+(.+?))?(\s+and\s+shift.*)?\s*\.?$`)
 	reDelete = regexp.MustCompile(`(?i)^\s*(?:delete|remove|cancel)\s+(?:the\s+)?(.+?)\s*\.?$`)
+	reFrom   = regexp.MustCompile(`^(.+?)\s+(?:from|at)\s+(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})$`)
 	reList   = regexp.MustCompile(`(?i)what'?s on(?:\s+(\d{4}-\d{2}-\d{2}))?`)
 	reRoom   = regexp.MustCompile(`(?i)(?:use|in|into)\s+(room\s+\S+|[a-z0-9 ]+?room)\b`)
 	reClock  = regexp.MustCompile(`(?i)(?:make it|at|to)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b`)
@@ -226,6 +241,9 @@ func parseIntent(texts []string) intent {
 	case reMove.MatchString(first):
 		m := reMove.FindStringSubmatch(first)
 		in = intent{kind: "move", title: m[1], date: m[2], clock: clock24(m[3]), room: strings.TrimSpace(m[4]), shift: m[5] != ""}
+		if f := reFrom.FindStringSubmatch(in.title); f != nil {
+			in.title, in.from = f[1], f[2]+"T"+f[3]
+		}
 	case reList.MatchString(first):
 		in = intent{kind: "list", date: reList.FindStringSubmatch(first)[1]}
 	case reDelete.MatchString(first):
@@ -409,6 +427,18 @@ func wall(s string) time.Time {
 	}
 	t, _ := time.Parse("2006-01-02T15:04", s[:16])
 	return t
+}
+
+func countCalls(tr []agent.Message, name string) int {
+	n := 0
+	for _, m := range tr {
+		for _, c := range m.ToolCalls {
+			if c.Name == name {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func callID(tr []agent.Message, prefix string) string {

@@ -1,6 +1,6 @@
-.PHONY: up seed test down logs agent agent-demo lint
+.PHONY: up seed test down logs agent agent-demo lint web-dev
 
-# Start Postgres 18, Kratos and the API; returns once all are healthy.
+# Start Postgres 18, Kratos, the API and the web client (http://localhost:3000); returns once all are healthy.
 up:
 	docker compose up -d --build --wait
 
@@ -8,10 +8,12 @@ up:
 seed:
 	docker compose run --rm seed
 
-# Unit + integration + contract + race tests, in a container against the running stack.
+# Go: unit + integration + contract + agent tests against the running stack.
+# Web: generated types match the spec, typecheck, unit tests.
 test:
-	docker compose build test
+	docker compose build test web-test
 	docker compose run --rm test
+	docker compose run --rm web-test
 
 # Interactive read-only agent (set LLM_API_KEY and LLM_MODEL), or scripted demo without a key.
 agent:
@@ -21,7 +23,11 @@ agent-demo:
 	docker compose run --rm agent --demo
 
 logs:
-	docker compose logs -f api
+	docker compose logs -f api web
+
+# Web client with hot reload on http://localhost:5173 (needs Node 22; the stack must be up).
+web-dev:
+	cd web && npm install && npm run dev
 
 down:
 	docker compose --profile tools down -v

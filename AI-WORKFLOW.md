@@ -58,7 +58,32 @@ code scanned the lookup into a struct with no `db` tags (sqlx maps `SessionID` t
 `conflicts` list, and no error anywhere. A test indexing into `details.conflicts` panicked on `nil`.
 Fixed with tags, a non-nil empty slice, and logging the lookup error instead of dropping it.
 
-### 3. Smaller ones, caught in review or from output
+### 3. Track 3: correct on the fixtures, wrong on real data
+
+The generated agent loop cut each tool result to 12,000 bytes before handing it to the model
+(`truncate(body, 12000)`). Every agent test passed: the test fixtures have four sessions. On the seeded
+"Spring Forward Summit" the session list is ~40 KB, so the cut landed mid-JSON. The planner couldn't parse
+it, treated the schedule as unread, read it again, and kept going until the step budget ran out, ending
+with a budget-exhausted report for a one-line request.
+
+**How I caught it:** by running the stack with the seed and watching a real run stream (`curl -N` on the
+run's SSE endpoint), not by tests: the log showed `list_sessions` three times in a row.
+**What I did:** results for the model are now projected to the fields it needs and trimmed by whole list
+items, with an `omitted_items` count, so they stay valid JSON (`forModel`, with a regression test at 400
+sessions). The planner also stops and says it couldn't read the schedule instead of re-reading.
+
+Two more from driving the UI in a real browser (Playwright + Chrome) rather than trusting `tsc`:
+
+- **Shared links opened 12 rows early.** The URL position was computed from the virtualizer's first
+  *rendered* row, which includes the overscan rows above the viewport. Caught by opening the copied URL in
+  a second browser and comparing the top row (`guest0526` vs `guest0514`). Fixed by using the visible
+  range (`v.range.startIndex`).
+- **The agent page crashed on its second render.** `useEffect(() => el?.scrollIntoView(...))` returns
+  whatever `scrollIntoView` returns; in current Chrome that is a Promise, and React then calls it as the
+  cleanup function (`l is not a function` in the minified bundle). Found by reproducing on the dev server
+  for a readable error. Fixed with a block body.
+
+### 4. Smaller ones, caught in review or from output
 
 - Batched relation loads inside a write transaction went to the connection pool instead of the transaction,
   so a just-created session's speakers came back empty. Caught reading the diff; the loader now takes a
@@ -71,4 +96,8 @@ Fixed with tags, a non-nil empty slice, and logging the lookup error instead of 
 ## How I'd use it differently next time
 
 Ask for the mutation check alongside every concurrency test ("and show me it fails without the guard"),
-instead of finding the gap afterwards. A green race test is only evidence if it can go red.
+instead of finding the gap afterwards. A green race test is only evidence if it can go red. I did that
+for the agent gate from the start: making the executor run before the prompt fails three tests.
+
+Run against the seeded data before believing any test that uses tiny fixtures, and look at the UI in a
+real browser. The three Track 3 bugs above all passed the type-checker and unit tests.

@@ -2,14 +2,29 @@
 
 ## Track
 
-**Backend (Track 1)**, going further on **recurring sessions stored as rules with exceptions and
-schedule history**. Recurrence sits on top of the two things the foundation already had to get right
-(local time across DST, and conflict constraints), so the extra depth tests those rather than adding
-a separate subsystem. The other two options (caching + rate limiting with a two-version schema change;
-webhooks with stated delivery guarantees) would each have needed new infrastructure for a smaller
-share of the correctness story.
+**Foundation + Fullstack (Track 3).** The web client is in `web/` (TanStack Router + Vite, TypeScript,
+Tailwind, shadcn; types generated from `api/openapi.yaml`). The backend was built first to Track 1's
+correctness bar (conflicts in the database, ETags, keyset pagination, idempotent bulk invites, audit,
+recurring sessions), because Track 3's hard part — a client recovering from a rejected optimistic
+write — only works if the server rejects for the right reasons and says why in a form the client can act on.
 
-## Decisions the track called for
+## Decisions Track 3 called for
+
+| Question | Answer here |
+|---|---|
+| Where are optimistic changes kept? | Not in the server cache. A drop creates a **draft** (`saving`) that the view overlays on the server rows. Success: the returned row goes into the cache, the draft is dropped, sessions are invalidated. Failure: the card is drawn where the server has it and the attempt stays as a red ghost with the reason. The UI never shows a state the server didn't confirm as if it were confirmed. |
+| How does the client know *why* a move failed? | Problem `code` plus typed `details` in the spec: `room_conflict` → `conflicts` and `free_rooms` (one click to use a free room); `version_mismatch` → `current` session + `current_etag` (shown next to the user's attempt; "re-apply my move on their version"); `nonexistent_local_time` / `ambiguous_local_time` for DST slots. |
+| Conflicts and dependencies at a glance | Rooms are lanes inside each day. While dragging, the ghost predicts room and shared-speaker clashes from cached data (the server still decides). Dependencies are arrows; a dependent that starts before its prerequisite ends is a red dashed arrow, a ringed card and a count in the header. Dependencies are soft (shown, not refused) and cycle-checked. Days on which the event's zone changes offset are marked. |
+| Whose clock? | The event's zone, always. Wall times are sliced from `*_local` strings, never put through `Date` (which would convert to the browser's zone). Confirmed rows compare as instants (correct in the repeated fall-back hour); a draft only has a wall time. |
+| 50k invitations | Never loaded whole: keyset pages of 100 in both directions (`cursor` / `before`, uuidv7 order), `@tanstack/react-virtual` renders ~40 rows, scroll is compensated when a page is prepended. |
+| Shared link = same view | Filters, the anchor cursor of the page under the top row, and the row offset in it are zod-validated search params. Opening the link fetches that page and scrolls to that row (checked in a browser: same top row in a fresh session). |
+| Where does fetching live? | Route loaders call `ensureQueryData` so all of a route's requests start together and a shared link renders complete; components read the same keys with `useSuspenseQuery`. The infinite invitation list fetches in the component (it grows both ways). |
+| Cache after a mutation | Keys are hierarchical (`["event", id, "sessions", from, to]`); a write invalidates its prefix. The one exception is putting the row a successful save returned into the cache first, to avoid a flicker. Agent writes invalidate the event when their result arrives on the stream. |
+| Agent: where is the gate? | On the server (ADR 0003). The prompt shows the stored request — method, path, `If-Match`, body — which is exactly what will be sent. Deletes need a typed `delete`, checked by the server. |
+| Streaming, interruption, approval across the boundary | One append-only log per run; SSE over the same API, resumable with `after=seq`; the client derives everything (including "awaiting approval") from the log, so reloads and reconnects show the same prompt. A message sent mid-run supersedes the pending proposal and steers the replan. |
+| Is SSE "a second transport"? | I read that as GraphQL/gRPC alongside REST. SSE here is a GET on the same REST API with the same auth header (fetch + `ReadableStream`, not `EventSource`, which can't send headers). |
+
+## Backend decisions (foundation, built to the Track 1 bar)
 
 | Question | Answer here |
 |---|---|
@@ -19,7 +34,7 @@ share of the correctness story.
 | What is a page boundary? | The sort key of the last row (`(starts_at, id)`, or the uuidv7 `id`). Rows inserted behind the cursor never shift later pages. |
 | Absent vs null | `Optional[T]` (Set/Null/Value). Non-nullable fields reject `null` with 422; unknown fields are 400. |
 | Bulk invite retried | Same `Idempotency-Key` → stored response replayed, nothing re-sent. Same key, other body → 422. |
-| Bulk invite half-succeeds | Items are independent; every item gets a status (`created`, `already_invited`, `already_member`, `duplicate_in_request`, `invalid`, `forbidden`). The batch itself is atomic: a crash commits nothing (ADR 0003). |
+| Bulk invite half-succeeds | Items are independent; every item gets a status (`created`, `already_invited`, `already_member`, `duplicate_in_request`, `invalid`, `forbidden`). The batch itself is atomic: key, invitations, outbox rows and the stored response commit in one transaction, so a crash commits nothing and a retry replays. |
 | Email delivery guarantee | Transactional outbox, at-least-once dispatch, provider idempotency key = `invitation:<id>`. |
 | Audit | Row triggers on every audited table write before/after JSON and the actor from `app.actor_id`, in the writer's transaction. `UPDATE`/`DELETE`/`TRUNCATE` on `audit_log` raise. |
 | Wall time in a DST gap / overlap (one-off session) | 422 `nonexistent_local_time` / `ambiguous_local_time` (with both candidate offsets). Never guessed. |
@@ -27,6 +42,30 @@ share of the correctness story.
 | "This and following" edits | A new revision effective from a local date-time. Earlier occurrences and the old rule stay (history). Cancelled and manually-moved occurrences are kept as exceptions and survive regeneration. |
 
 ## What I cut, and why
+
+Track 3:
+
+- **No create / resize in the schedule.** Sessions are moved by drag (time and room); creating and
+  resizing go through the API. Moving was where the contested-truth problem is.
+- **Dragging keeps wall-clock length.** A 1h session dropped across a DST change is still 1h on the clock
+  face; the server rejects a slot that doesn't exist (02:30 on spring-forward day) and the UI says so.
+- **Wide weeks scroll sideways** (rooms × 7 days). The grid opens at the first day with sessions.
+- **Streaming is per event, not per token.** The run log streams each thought, call and result as it
+  happens; model text isn't token-streamed.
+- **Agent runs live in one API process** (log in Postgres, loop in memory): a restart abandons in-flight
+  runs, and decisions must reach that replica. Fine for one replica; see ADR 0003.
+- **Without `LLM_API_KEY` the agent uses a deterministic planner** (`internal/copilot/offline.go`) that
+  understands a few command shapes ("move X [from <date time>] to HH:MM [in Room] [and shift everything
+  after it]", "delete X", "what's on"). It exists so the approval / denial / interruption / recovery
+  machinery runs and is tested without a key; it is not presented as a language model. Its view of an
+  event is the first ~24 KB of the session list.
+- **No browser test in `make test`.** The flows were checked with Playwright driving Chrome against the
+  running stack (drag → 409 → free room; stale edit → re-apply; shared link → same row; approve after
+  interruption). Putting that in CI needs a browser in the test image; the logic it relies on is unit-tested.
+- **Invitation position is a page anchor, not an absolute row number** — keyset can't cheaply say
+  "row 31,402 of 50,000". The count shown is the filtered total.
+
+Foundation / backend:
 
 - **A separate database role for the app.** The audit trigger blocks UPDATE/DELETE/TRUNCATE, but the app
   connects as the table owner and could `DROP TRIGGER`. Real append-only needs the app to run as a role
@@ -48,8 +87,8 @@ share of the correctness story.
 - **Kratos runs in dev mode** with bcrypt cost 4 and secrets in the repo, so tests and seed can create
   identities fast. Only 3 demo users have logins; the other 4,997 seeded users exist only in the app
   database and are linked to a Kratos identity by email on their first login.
-- **The agent** is read-only and thin: four tools, a 6-call budget, a scripted model for tests. Its
-  defence against injected instructions is structural (there is no write path), not the prompt.
+- **The CLI agent** (`cmd/agent`) is read-only and thin: four tools, a 6-call budget, a scripted model for
+  tests. The web agent has writes, behind the server-side gate.
 - **Load testing.** The scale claims are shown by query counts and an `EXPLAIN` on the deep-page query,
   not by a benchmark over the seeded 50k rows.
 
@@ -60,5 +99,8 @@ share of the correctness story.
 3. Series: speakers per series, stable occurrence ids (update in place when only the time changes), restore endpoint.
 4. Generate the Go request/response types from the spec (oapi-codegen) so drift fails compilation instead of tests.
 5. Webhooks on top of the outbox (it already has the right shape): per-subscriber cursors and signed payloads.
-6. Agent write actions behind a server-enforced approval step, plus a preview endpoint that runs the write in a
-   rolled-back transaction, so approvals show the real outcome.
+6. Approval previews that run the write in a rolled-back transaction, so the prompt shows the real outcome
+   (conflict, DST rejection) before the user approves.
+7. Agent run inbox via `LISTEN/NOTIFY` so any replica can accept decisions; resume runs after a restart.
+8. Playwright suite in CI; create/resize/multi-select in the schedule; live updates of the schedule when
+   someone else edits (the run-log stream pattern, applied to sessions).

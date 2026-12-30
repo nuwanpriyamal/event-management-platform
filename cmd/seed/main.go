@@ -144,7 +144,7 @@ func run(ctx context.Context) error {
 		})
 	}
 
-	var eventRows, roomRows, memberRows, sessionRows, speakerRows, invitationRows [][]any
+	var eventRows, roomRows, memberRows, sessionRows, speakerRows, invitationRows, depRows [][]any
 	eventIDs := make([]string, len(specs))
 	eventMembers := make([][]string, len(specs))
 	for ei, sp := range specs {
@@ -225,6 +225,7 @@ func run(ctx context.Context) error {
 		// Sessions: each day, each room, slots at 09:00, 10:30, 13:00, 14:30 local.
 		// On DST days the slots are resolved in local time, so 09:00 stays 09:00.
 		speakersPool := eventMembers[ei]
+		slot := map[[3]int]string{} // (day, slot, room) -> session id
 		for d := 0; d < sp.days; d++ {
 			for si, hm := range [][2]int{{9, 0}, {10, 30}, {13, 0}, {14, 30}} {
 				wall := day.AddDate(0, 0, d).Add(time.Duration(hm[0])*time.Hour + time.Duration(hm[1])*time.Minute)
@@ -237,9 +238,32 @@ func run(ctx context.Context) error {
 				}
 				for ri, room := range roomIDs {
 					sid := newID()
+					slot[[3]int{d, si, ri}] = sid
 					sessionRows = append(sessionRows, []any{sid, eid, room, fmt.Sprintf("%s: %s", roomNames[ri], topics[rng.IntN(len(topics))]), st, st.Add(time.Hour)})
 					// distinct speaker per room within a slot
 					speakerRows = append(speakerRows, []any{sid, speakersPool[(d*16+si*4+ri)%len(speakersPool)], eid, st, st.Add(time.Hour)})
+				}
+			}
+		}
+		// Dependencies on the featured events, so the schedule has something to
+		// draw: each room's 10:30 follows its 09:00, the afternoon follows the
+		// morning, and on day one a session that starts before its prerequisite
+		// ends (a violation the schedule must show, which the API allows).
+		if ei < len(featured) {
+			for d := 0; d < sp.days; d++ {
+				for ri := range roomIDs {
+					link := func(to, from [3]int) {
+						if a, b := slot[to], slot[from]; a != "" && b != "" {
+							depRows = append(depRows, []any{a, b, eid})
+						}
+					}
+					link([3]int{d, 1, ri}, [3]int{d, 0, ri})
+					link([3]int{d, 3, ri}, [3]int{d, 2, ri})
+				}
+			}
+			if len(roomIDs) > 1 {
+				if a, b := slot[[3]int{0, 0, 1}], slot[[3]int{0, 1, 0}]; a != "" && b != "" {
+					depRows = append(depRows, []any{a, b, eid})
 				}
 			}
 		}
@@ -264,6 +288,7 @@ func run(ctx context.Context) error {
 		{"rooms", []string{"id", "event_id", "name", "capacity"}, roomRows},
 		{"sessions", []string{"id", "event_id", "room_id", "title", "starts_at", "ends_at"}, sessionRows},
 		{"invitations", []string{"id", "event_id", "email", "role", "status", "invited_by"}, invitationRows},
+		{"session_dependencies", []string{"session_id", "depends_on_id", "event_id"}, depRows},
 	}
 	for _, c := range copies {
 		n, err := tx.CopyFrom(ctx, pgx.Identifier{c.table}, c.cols, pgx.CopyFromRows(c.rows))

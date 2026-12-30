@@ -7,6 +7,14 @@ flowchart LR
     subgraph clients[Clients]
         cli[curl / tests]
         agent[cmd/agent<br/>read-only agent loop]
+        subgraph web[web/ - React SPA, nginx :3000]
+            routes[TanStack Router<br/>loaders + zod search params]
+            cache[TanStack Query cache<br/>keys: event → sessions/rooms/invitations]
+            sched[week schedule<br/>drafts overlaid on server rows]
+            inv[invitations<br/>virtualised, keyset both ways]
+            hitl[agent panel<br/>log → state, approval card]
+            gen[schema.gen.ts<br/>generated from openapi.yaml]
+        end
     end
 
     subgraph kratosbox[Ory Kratos]
@@ -23,8 +31,10 @@ flowchart LR
         respond[authz.Respond<br/>strips perm-tagged fields]
         timex[timex<br/>wall time ↔ instant,<br/>rejects DST gaps/overlaps]
         outbox[outbox dispatcher<br/>FOR UPDATE SKIP LOCKED]
+        copilot[copilot.Manager<br/>agent loop per run;<br/>writes = stored requests,<br/>sent only on a user decision]
         router --> authn --> scope --> handlers --> respond
         handlers --> timex
+        router --> copilot
     end
 
     subgraph pg[PostgreSQL 18]
@@ -39,6 +49,11 @@ flowchart LR
     mail[(mail provider)]
 
     cli -- X-Session-Token --> router
+    web -- /api/* same origin --> router
+    web -- /kratos/* login --> kpub
+    hitl -- SSE /agent/runs/id/stream?after=seq --> router
+    copilot -- HTTP as the user, own token --> router
+    copilot -. tool use, optional .-> llm
     agent -- GET only, user's token --> router
     agent -. tool use .-> llm
     cli -- login --> kpub
@@ -56,6 +71,17 @@ Request path for a write, e.g. `PATCH /events/{e}/sessions/{s}`:
 handler: one transaction that sets `app.actor_id`, reads, checks `If-Match`, `UPDATE ... WHERE version = $v`,
 syncs speakers (trigger), records a series exception if it is an occurrence → constraint violations map to 409
 → `Respond` redacts per permission → audit rows were written by triggers in the same transaction.
+
+Agent write path (Track 3): the model proposes `update_session` → `copilot.prepare` turns it into the exact
+HTTP request (method, path, `If-Match` read now, body) → stored in `agent_events` as `approval_required` and
+streamed → the loop blocks on its inbox → only `POST /agent/runs/{id}/decisions` (the user) releases it →
+the stored request is sent with the user's token → the result is logged. A message sent meanwhile
+supersedes the proposal; the model replans with it.
+
+Optimistic move (Track 3): drop → draft `saving` overlaid at the target → `PATCH` with `If-Match` →
+200: the returned row replaces the cached one, draft removed, `["event", id, "sessions"]` invalidated →
+409: session shown where the server has it, ghost at the attempt, `details.free_rooms` offered →
+412: `details.current` replaces the cached row, "re-apply my move on their version" uses its ETag.
 
 ## Data model
 
@@ -79,6 +105,9 @@ erDiagram
     users ||--o{ idempotency_keys : "owns"
     invitations ||--o| outbox : "email queued"
     events ||--o{ audit_log : "changes recorded"
+    sessions ||--o{ session_dependencies : "depends on"
+    users ||--o{ agent_runs : starts
+    agent_runs ||--|{ agent_events : "append-only log"
 
     users {
         uuid id PK "uuidv7()"
@@ -156,6 +185,21 @@ erDiagram
         text dedupe_key UK
         jsonb payload
         timestamptz sent_at
+    }
+    session_dependencies {
+        uuid session_id PK
+        uuid depends_on_id PK "cycle-checked; soft (shown, not refused)"
+    }
+    agent_runs {
+        uuid id PK
+        uuid user_id FK
+        text status
+    }
+    agent_events {
+        uuid run_id PK
+        int seq PK "client resumes with ?after=seq"
+        text type
+        jsonb data
     }
     audit_log {
         bigint id PK
