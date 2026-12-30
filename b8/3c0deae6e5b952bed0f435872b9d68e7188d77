@@ -1,0 +1,117 @@
+web/tsconfig.json
+  s_46c8b2a3c49b90::t_136c7e4576edcb 1-20
+web/src/api/queries.ts
+  s_46c8b2a3c49b90::t_82b248f9cf9dee 1-58
+web/src/api/schema.gen.ts
+  s_46c8b2a3c49b90::t_136c7e4576edcb 1-1842
+web/src/features/schedule/model.ts
+  s_46c8b2a3c49b90::t_5df81e1c3518be 1-179
+web/src/features/schedule/ScheduleWeek.tsx
+  s_46c8b2a3c49b90::t_2b745db625a668 453-460
+  s_46c8b2a3c49b90::t_e9607b387e13c5 1,53,62-68,189
+  s_46c8b2a3c49b90::t_4611f79745b246 2-52,54-61,69-188,190-192,194-212,214-452,461-467
+  s_46c8b2a3c49b90::t_65ffe34ab7c696 193,213
+web/src/api/login.ts
+  s_46c8b2a3c49b90::t_4af05441533bca 1-30
+web/src/features/schedule/model.test.ts
+  s_46c8b2a3c49b90::t_5df81e1c3518be 1-89
+web/src/components/ui/card.tsx
+  s_46c8b2a3c49b90::t_82b248f9cf9dee 1-15
+web/src/features/invitations/InvitationsList.tsx
+  s_46c8b2a3c49b90::t_fb100940ed8935 77-80
+  s_46c8b2a3c49b90::t_58f7a284f7b6fa 1-76,81-148
+internal/copilot/offline_test.go
+  s_46c8b2a3c49b90::t_b085d52671c5ce 1-36
+TRADEOFFS.md
+  s_46c8b2a3c49b90::t_05ee1599222750 5-9,11-27,37,46-69,90-91,102-106
+web/src/components/ui/input.tsx
+  s_46c8b2a3c49b90::t_82b248f9cf9dee 1-31
+docs/adr/0003-agent-approval-gate-and-run-log-on-the-server.md
+  s_46c8b2a3c49b90::t_5ea2dc65f29b71 1-40
+web/index.html
+  s_46c8b2a3c49b90::t_136c7e4576edcb 1-12
+web/src/features/agent/log.ts
+  s_46c8b2a3c49b90::t_9d249ecadce7f1 1-81
+web/src/features/agent/AgentPanel.tsx
+  s_46c8b2a3c49b90::t_0232213efa6f4b 1-95,99-140,142,148-404
+  s_46c8b2a3c49b90::t_4707bd4406b12d 141,143-147
+  s_46c8b2a3c49b90::t_cbd9e67d042a69 96-98
+web/src/components/ui/badge.tsx
+  s_46c8b2a3c49b90::t_82b248f9cf9dee 1-21
+web/.nvmrc
+  s_46c8b2a3c49b90::t_136c7e4576edcb 1
+web/src/index.css
+  s_46c8b2a3c49b90::t_82b248f9cf9dee 1-35
+internal/copilot/offline.go
+  s_46c8b2a3c49b90::t_fb100940ed8935 97-105,118,186,224,244-246
+  s_46c8b2a3c49b90::t_b085d52671c5ce 42,44-46,432-441
+  s_46c8b2a3c49b90::t_c3e3b9fbef64dd 58,177,190-191,194,196
+  s_46c8b2a3c49b90::t_52911f1c516ce3 442-443
+docs/design.md
+  s_46c8b2a3c49b90::t_49a5dd54f2d92b 10-17,34,37,52-56,75-85,108-110,189-203
+README.md
+  s_46c8b2a3c49b90::t_717ecf8775f81f 33
+  s_46c8b2a3c49b90::t_7ed96b83a49006 4,6-7,16-32,34-38,78-88,98-100
+web/src/lib/utils.ts
+  s_46c8b2a3c49b90::t_82b248f9cf9dee 1-6
+web/src/router.tsx
+  s_46c8b2a3c49b90::t_cf696ed70f3a5a 140
+  s_46c8b2a3c49b90::t_4af05441533bca 1-139,141-391
+web/package.json
+  s_46c8b2a3c49b90::t_136c7e4576edcb 40-42
+  s_46c8b2a3c49b90::t_c2e846d50315ce 1-26,43-44
+  s_46c8b2a3c49b90::t_013143524cc1d3 27-39
+web/src/features/agent/log.test.ts
+  s_46c8b2a3c49b90::t_9d249ecadce7f1 1-47
+web/vite.config.ts
+  s_46c8b2a3c49b90::t_136c7e4576edcb 2-14,16-34
+  s_46c8b2a3c49b90::t_cc902411dc26a2 1,15
+web/src/main.tsx
+  s_46c8b2a3c49b90::t_4af05441533bca 1-26
+cmd/seed/main.go
+  s_46c8b2a3c49b90::t_51818c6f67a183 147,228,241,248-269,291
+web/src/components/ui/button.tsx
+  s_46c8b2a3c49b90::t_82b248f9cf9dee 1-32
+internal/copilot/copilot.go
+  s_46c8b2a3c49b90::t_b085d52671c5ce 556-605
+AI-WORKFLOW.md
+  s_46c8b2a3c49b90::t_0f2bf5345fe97b 61-86,99-103
+web/components.json
+  s_46c8b2a3c49b90::t_136c7e4576edcb 1-9
+web/src/lib/time.ts
+  s_46c8b2a3c49b90::t_5df81e1c3518be 1-51
+web/src/api/client.ts
+  s_46c8b2a3c49b90::t_82b248f9cf9dee 1-74
+PLAN.md
+  s_46c8b2a3c49b90::t_7ed96b83a49006 9
+.dockerignore
+  s_46c8b2a3c49b90::t_5480d25d65132c 6-7
+Makefile
+  s_46c8b2a3c49b90::t_e32554ae0c05a5 1,3,11-12,14,16,26-30
+docker-compose.yml
+  s_46c8b2a3c49b90::t_8d9fcb3b63f946 58-63,71-84,119-123
+web/.gitignore
+  s_46c8b2a3c49b90::t_ca4aa17b55a07c 1-3
+web/Dockerfile
+  s_46c8b2a3c49b90::t_52c45b8eb824aa 1-18
+web/nginx.conf
+  s_46c8b2a3c49b90::t_924bdb13fe3743 1-26
+web/package-lock.json
+  s_46c8b2a3c49b90::t_2d0a9ca06fe6b5 1-2717
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b83c0deae6e5b952bed0f435872b9d68e7188d77",
+  "prompts": {},
+  "sessions": {
+    "s_46c8b2a3c49b90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15a7dfe8-da98-44f6-8cd6-200f8a9063e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nuwan Priyamal <42827296+nuwanpriyamal@users.noreply.github.com>"
+    }
+  }
+}
