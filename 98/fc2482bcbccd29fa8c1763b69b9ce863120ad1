@@ -1,0 +1,21 @@
+.gitignore
+  s_46c8b2a3c49b90::t_c55474f8edf1d3 6-8
+AI-WORKFLOW.md
+  s_46c8b2a3c49b90::t_c55474f8edf1d3 15-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "98fc2482bcbccd29fa8c1763b69b9ce863120ad1",
+  "prompts": {},
+  "sessions": {
+    "s_46c8b2a3c49b90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15a7dfe8-da98-44f6-8cd6-200f8a9063e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nuwan Priyamal <42827296+nuwanpriyamal@users.noreply.github.com>"
+    }
+  }
+}
