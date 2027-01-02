@@ -802,7 +802,7 @@ components:
 
     Event:
       type: object
-      required: [id, title, description, timezone, starts_at, ends_at, starts_at_local, ends_at_local, my_role, version, created_at]
+      required: [id, title, description, timezone, starts_at, ends_at, starts_at_local, ends_at_local, my_role, my_permissions, version, created_at]
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
@@ -813,6 +813,10 @@ components:
         starts_at_local: { type: string, format: date-time }
         ends_at_local: { type: string, format: date-time }
         my_role: { type: string }
+        my_permissions:
+          type: array
+          description: What the caller may do on this event (from the role's permissions). For deciding which actions to offer; the server still checks every request.
+          items: { type: string }
         version: { type: integer }
         created_at: { type: string, format: date-time }
         members:

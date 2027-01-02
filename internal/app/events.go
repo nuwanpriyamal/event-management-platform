@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -39,6 +40,10 @@ type Event struct {
 	StartsAtLocal string    `json:"starts_at_local"`
 	EndsAtLocal   string    `json:"ends_at_local"`
 	MyRole        string    `json:"my_role"`
+	// MyPermissions is what the caller may do on this event, from the same
+	// role_permissions table the server enforces. Clients use it to decide
+	// which actions to offer, so a new role needs no client change either.
+	MyPermissions []string  `json:"my_permissions"`
 	Version       int       `json:"version"`
 	CreatedAt     time.Time `json:"created_at"`
 
@@ -73,6 +78,18 @@ func (row eventRow) toAPI() Event {
 		StartsAtLocal: timex.FormatLocal(row.StartsAt, loc), EndsAtLocal: timex.FormatLocal(row.EndsAt, loc),
 		MyRole: row.Role, Version: row.Version, CreatedAt: row.CreatedAt.UTC(),
 	}
+}
+
+func (a *App) eventAPI(row eventRow) Event {
+	ev := row.toAPI()
+	ev.MyPermissions = []string{}
+	for p, ok := range a.Policy.PermsFor(row.Role) {
+		if ok {
+			ev.MyPermissions = append(ev.MyPermissions, p)
+		}
+	}
+	sort.Strings(ev.MyPermissions)
+	return ev
 }
 
 // loadEvent reads the event plus the caller's role on it.
@@ -127,7 +144,7 @@ func (a *App) listEvents(w http.ResponseWriter, r *http.Request) {
 			page.NextCursor = encodeCursor(cursor{T: &last.StartsAt, ID: last.ID})
 			break
 		}
-		page.Items = append(page.Items, row.toAPI())
+		page.Items = append(page.Items, a.eventAPI(row))
 	}
 	authz.Respond(w, r, 200, page)
 }
@@ -193,7 +210,7 @@ func (a *App) createEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("ETag", etag(row.Version))
 	w.Header().Set("Location", "/events/"+row.ID)
-	authz.Respond(w, r, 201, row.toAPI())
+	authz.Respond(w, r, 201, a.eventAPI(row))
 }
 
 func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +221,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, err)
 		return
 	}
-	ev := row.toAPI()
+	ev := a.eventAPI(row)
 	inc := includes(r)
 	// Expansions are only fetched when the role could see them: redaction
 	// in Respond is the guarantee, skipping the query is the optimisation.
@@ -332,7 +349,7 @@ func (a *App) patchEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", etag(row.Version))
-	authz.Respond(w, r, 200, row.toAPI())
+	authz.Respond(w, r, 200, a.eventAPI(row))
 }
 
 func (a *App) deleteEvent(w http.ResponseWriter, r *http.Request) {

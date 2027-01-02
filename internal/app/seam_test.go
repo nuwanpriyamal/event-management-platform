@@ -3,6 +3,7 @@ package app_test
 import (
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/nuwanpriyamal/event-management-platform/internal/testkit"
@@ -160,5 +161,24 @@ func TestInvitationPagingBothWaysWithFilters(t *testing.T) {
 	}
 	if lit := get("&q=" + url.QueryEscape("guest_")); lit.Total != 0 {
 		t.Fatalf("underscore treated as wildcard: %d", lit.Total)
+	}
+}
+
+// The client decides which actions to offer from my_permissions; it must be
+// exactly the caller's role's permissions on that event.
+func TestEventListsTheCallersPermissions(t *testing.T) {
+	env := testkit.Start(t)
+	admin := env.NewUser(t, "perm-admin")
+	att := env.NewUser(t, "perm-attendee")
+	ev := admin.Event("Perms", "UTC", "2027-04-01T08:00", "2027-04-02T20:00")["id"].(string)
+	admin.Grant(ev, att, "attendee")
+	perms := func(c *testkit.Client) string {
+		return fmt.Sprint(c.Do("GET", "/events/"+ev, nil, nil).Expect(200).Map()["my_permissions"])
+	}
+	if got := perms(att); got != "[event.read room.read session.read]" {
+		t.Fatalf("attendee perms = %s", got)
+	}
+	if got := perms(admin); !strings.Contains(got, "event.delete") || !strings.Contains(got, "member.manage") {
+		t.Fatalf("admin perms = %s", got)
 	}
 }

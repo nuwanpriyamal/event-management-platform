@@ -29,7 +29,14 @@ Open http://localhost:3000 and sign in as alice (prefilled).
 
 - **New event** (button on the events page, or the sidebar): title, time zone, start and end, rooms. The
   form shows the zone's UTC offset and warns when the dates span a clock change. You become its admin.
-  In the schedule, **Add session** creates sessions; a clash offers the free rooms.
+  In the schedule, **Add session** creates sessions; a clash offers the free rooms. Double-click a
+  session (or click it, then **Edit or delete**) to change its title, time, room or the sessions it
+  comes after, or to delete it.
+- **People**: the roster with role changes and removal (admins), and bulk invites with a result per email.
+- **History**: the audit log, newest first, with what changed in each edit.
+- **Settings**: edit the event, add and delete rooms, delete the event (type its name to confirm).
+- Tabs and buttons appear according to `my_permissions`, which the API returns from the same
+  `role_permissions` table it enforces: sign in as carol (attendee) and only Schedule and Assistant show.
 
 Open **Spring Forward Summit (NYC)**:
 

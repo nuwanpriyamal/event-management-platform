@@ -1564,6 +1564,8 @@ export interface components {
             /** Format: date-time */
             ends_at_local: string;
             my_role: string;
+            /** @description What the caller may do on this event (from the role's permissions). For deciding which actions to offer; the server still checks every request. */
+            my_permissions: string[];
             version: number;
             /** Format: date-time */
             created_at: string;

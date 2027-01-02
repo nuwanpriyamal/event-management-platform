@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Loader2, Repeat, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, Loader2, Pencil, Repeat, Undo2 } from "lucide-react";
+import { SessionDialog } from "./AddSession";
 import { hueOf } from "@/components/art";
 import { useToast } from "@/components/toast";
 import { api, etagOf, unwrap, ApiError, type Event, type Room, type Session } from "@/api/client";
@@ -53,6 +54,7 @@ export function ScheduleWeek({ event, rooms, sessions, monday, weekKey, canEdit 
   const [drafts, dispatch] = useReducer(draftsReducer, {});
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Session | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -266,6 +268,7 @@ export function ScheduleWeek({ event, rooms, sessions, monday, weekKey, canEdit 
                   canEdit={canEdit}
                   hue={roomHue(it.roomId)}
                   onPointerDown={(e) => onPointerDown(e, it)}
+                  onDoubleClick={canEdit && it.state === "saved" ? () => setEditing(it.session) : undefined}
                 />
               ))}
 
@@ -324,7 +327,29 @@ export function ScheduleWeek({ event, rooms, sessions, monday, weekKey, canEdit 
         </div>
       </div>
 
-      {selectedItem && <Details item={selectedItem} items={items} event={event} rooms={rooms} onClose={() => setSelected(null)} />}
+      {selectedItem && (
+        <Details
+          item={selectedItem}
+          items={items}
+          event={event}
+          rooms={rooms}
+          onClose={() => setSelected(null)}
+          onEdit={canEdit ? () => setEditing(selectedItem.session) : undefined}
+        />
+      )}
+      {editing && (
+        <SessionDialog
+          event={event}
+          rooms={rooms}
+          sessions={sessions}
+          session={latest(editing.id) ?? editing}
+          defaultDate={monday}
+          onClose={() => {
+            setEditing(null);
+            setSelected(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -338,6 +363,7 @@ function SessionCard({
   canEdit,
   hue,
   onPointerDown,
+  onDoubleClick,
 }: {
   item: Item;
   style: React.CSSProperties;
@@ -347,6 +373,7 @@ function SessionCard({
   canEdit: boolean;
   hue: number;
   onPointerDown: (e: React.PointerEvent) => void;
+  onDoubleClick?: () => void;
 }) {
   const ghost = item.state === "rejected-ghost";
   const saved = item.state === "saved";
@@ -360,6 +387,7 @@ function SessionCard({
   return (
     <div
       onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
       title={item.session.title}
       className={cn(
         "absolute z-[15] overflow-hidden rounded-lg border px-1.5 py-1 text-[11px] leading-tight shadow-xs transition-shadow",
@@ -428,7 +456,21 @@ function RejectionBar({ draft, rooms, onRetry, onDiscard }: { draft: Draft; room
   );
 }
 
-function Details({ item, items, event, rooms, onClose }: { item: Item; items: Item[]; event: Event; rooms: Room[]; onClose: () => void }) {
+function Details({
+  item,
+  items,
+  event,
+  rooms,
+  onClose,
+  onEdit,
+}: {
+  item: Item;
+  items: Item[];
+  event: Event;
+  rooms: Room[];
+  onClose: () => void;
+  onEdit?: () => void;
+}) {
   const s = item.session;
   const title = (id: string) => items.find((i) => i.session.id === id)?.session.title ?? "(another week)";
   const dependents = items.filter((i) => i.state !== "rejected-ghost" && i.session.depends_on.includes(s.id));
@@ -443,9 +485,16 @@ function Details({ item, items, event, rooms, onClose }: { item: Item; items: It
             {s.series_id && " · part of a recurring series"}
           </div>
         </div>
-        <Button size="xs" variant="ghost" onClick={onClose}>
-          close
-        </Button>
+        <span className="flex gap-1">
+          {onEdit && (
+            <Button size="xs" onClick={onEdit}>
+              <Pencil className="size-3" /> Edit or delete
+            </Button>
+          )}
+          <Button size="xs" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        </span>
       </div>
       {s.description && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{s.description}</p>}
       <div className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
@@ -469,7 +518,7 @@ function Legend() {
       <span className="flex items-center gap-1 rounded bg-muted px-1">
         <Repeat className="size-3" /> recurring
       </span>
-      <span>drag to move · click for details</span>
+      <span>drag to move · click for details · double-click to edit</span>
     </span>
   );
 }

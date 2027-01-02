@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { z } from "zod";
-import { auth } from "@/api/client";
+import { auth, type Event } from "@/api/client";
 import { login, logout } from "@/api/login";
 import { eventQuery, eventsQuery, meQuery, roomsQuery, weekQuery, keys } from "@/api/queries";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +23,10 @@ import { InvitationsList, invitationsQuery } from "@/features/invitations/Invita
 import { ScheduleWeek } from "@/features/schedule/ScheduleWeek";
 import { AddSessionButton } from "@/features/schedule/AddSession";
 import { NewEventForm } from "@/features/events/NewEventForm";
+import { PeoplePage } from "@/features/manage/People";
+import { HistoryPage } from "@/features/manage/History";
+import { SettingsPage } from "@/features/manage/Settings";
+import { can } from "@/lib/perms";
 import { addDays, dayLabel, mondayOf, weekRange } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import {
@@ -34,10 +38,12 @@ import {
   ChevronRight,
   Clock3,
   Globe2,
+  History as HistoryIcon,
   LayoutGrid,
   LogOut,
   Mail,
   Search,
+  Settings as SettingsIcon,
   ShieldCheck,
   Sparkles,
   Users,
@@ -153,9 +159,19 @@ const agentRoute = createRoute({
   component: AgentPage,
 });
 
+const peopleRoute = createRoute({ getParentRoute: () => eventRoute, path: "/people", component: () => <EventTab page={PeoplePage} /> });
+const historyRoute = createRoute({ getParentRoute: () => eventRoute, path: "/history", component: () => <EventTab page={HistoryPage} /> });
+const settingsRoute = createRoute({ getParentRoute: () => eventRoute, path: "/settings", component: () => <EventTab page={SettingsPage} /> });
+
+function EventTab({ page: Page }: { page: (p: { event: Event }) => React.ReactNode }) {
+  const { eventId } = eventRoute.useParams();
+  const { data: event } = useSuspenseQuery(eventQuery(eventId));
+  return <Page event={event} />;
+}
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  appRoute.addChildren([eventsRoute, newEventRoute, eventRoute.addChildren([eventIndexRoute, scheduleRoute, invitationsRoute, agentRoute])]),
+  appRoute.addChildren([eventsRoute, newEventRoute, eventRoute.addChildren([eventIndexRoute, scheduleRoute, invitationsRoute, peopleRoute, historyRoute, settingsRoute, agentRoute])]),
 ]);
 
 export function makeRouter(queryClient: QueryClient) {
@@ -538,7 +554,7 @@ function EventLayout() {
   const { eventId } = eventRoute.useParams();
   const { data: event } = useSuspenseQuery(eventQuery(eventId));
   const { data: rooms } = useQuery(roomsQuery(eventId));
-  const canInvite = event.my_role !== "attendee";
+  const canInvite = can(event, "invitation.read");
   const tab = "flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground";
   const active = { className: "bg-card !text-foreground font-medium shadow-sm ring-1 ring-border" };
   return (
@@ -573,7 +589,7 @@ function EventLayout() {
             )}
           </div>
         </div>
-        <nav className="flex gap-1 border-t bg-muted/40 px-3 py-2">
+        <nav className="flex flex-wrap gap-1 border-t bg-muted/40 px-3 py-2">
           <Link to="/events/$eventId/schedule" params={{ eventId }} search={{}} className={tab} activeProps={active}>
             <CalendarRange className="size-4" /> Schedule
           </Link>
@@ -582,9 +598,24 @@ function EventLayout() {
               <Mail className="size-4" /> Invitations
             </Link>
           )}
+          {(can(event, "member.read") || event.my_permissions.some((x) => x.startsWith("invitation.create."))) && (
+            <Link to="/events/$eventId/people" params={{ eventId }} className={tab} activeProps={active}>
+              <Users className="size-4" /> People
+            </Link>
+          )}
+          {can(event, "audit.read") && (
+            <Link to="/events/$eventId/history" params={{ eventId }} className={tab} activeProps={active}>
+              <HistoryIcon className="size-4" /> History
+            </Link>
+          )}
           <Link to="/events/$eventId/agent" params={{ eventId }} search={{}} className={tab} activeProps={active}>
             <Bot className="size-4" /> Assistant
           </Link>
+          {(can(event, "event.update") || can(event, "room.write") || can(event, "event.delete")) && (
+            <Link to="/events/$eventId/settings" params={{ eventId }} className={cn(tab, "ml-auto")} activeProps={active}>
+              <SettingsIcon className="size-4" /> Settings
+            </Link>
+          )}
         </nav>
       </div>
       <Outlet />
@@ -601,7 +632,7 @@ function SchedulePage() {
   const week = weekQuery(eventId, from, to);
   // Suspense on first load (the loader already filled it); background refetches keep the old data on screen.
   const { data: sessions, isFetching } = useQuery({ ...week, placeholderData: (prev) => prev });
-  const canEdit = event.my_role === "admin" || event.my_role === "contributor";
+  const canEdit = can(event, "session.write");
   return (
     <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">
       <div className="flex flex-wrap items-center gap-2">
@@ -630,7 +661,7 @@ function SchedulePage() {
           {(sessions ?? []).length} sessions this week
           {!canEdit && " · read-only for your role"}
         </span>
-        {canEdit && <AddSessionButton event={event} rooms={rooms} defaultDate={event.starts_at_local.slice(0, 10)} />}
+        {canEdit && <AddSessionButton event={event} rooms={rooms} sessions={sessions ?? []} defaultDate={event.starts_at_local.slice(0, 10)} />}
       </div>
       <ScheduleWeek
         key={monday}
