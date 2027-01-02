@@ -1,0 +1,30 @@
+internal/db/db.go
+  s_46c8b2a3c49b90::t_f50bed4afc6fdb 10,13
+  s_46c8b2a3c49b90::t_7e18fb83e80166 103-134
+internal/app/sessions.go
+  s_46c8b2a3c49b90::t_6e4d425ae82385 326-328,537-546
+internal/app/booking_locks.go
+  s_46c8b2a3c49b90::t_6e4d425ae82385 1-48
+internal/db/db_test.go
+  s_46c8b2a3c49b90::t_f50bed4afc6fdb 1-90
+internal/app/scale_test.go
+  s_46c8b2a3c49b90::t_c1a22aca92a540 144-156
+AI-WORKFLOW.md
+  s_46c8b2a3c49b90::t_8f314f05e87037 7,92-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "536af879c64c9321823e5028f0b10447558bb923",
+  "prompts": {},
+  "sessions": {
+    "s_46c8b2a3c49b90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15a7dfe8-da98-44f6-8cd6-200f8a9063e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nuwan Priyamal <42827296+nuwanpriyamal@users.noreply.github.com>"
+    }
+  }
+}
