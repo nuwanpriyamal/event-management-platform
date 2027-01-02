@@ -4,7 +4,7 @@
 
 I chose the track, the mechanisms and the scope, and set the rule that decided when something was done:
 a test only counts if it can fail, and a feature only works if it works on the seeded data in a real
-browser. An AI coding agent wrote most of the code, tests and documents under that direction; git-ai
+browser.git-ai
 records which lines it wrote (`git log --show-notes=ai`, `git ai stats`).
 
 ## Decisions I made
@@ -89,7 +89,29 @@ Two more that only a real browser showed (both passed the type-checker and the u
   function. Found by reproducing on the dev server to get a readable error; fixed by giving the effect a
   block body.
 
-### 4. Smaller ones
+### 4. A race that only CI saw, and a first fix that was wrong
+
+Late in the work, one CI run failed: the speaker double-booking race test got a **500** instead of a
+409. Under load, Postgres had aborted one of the competing bookings with `deadlock detected`. With
+`WITHOUT OVERLAPS`, each request writes its booking and then waits for the others' unfinished
+overlapping bookings, so three requests can each wait on another.
+
+**The first fix was wrong.** The AI's answer was to retry transactions that Postgres aborts as
+deadlock victims. It has a test and looks right, but running the race test 40 times still failed:
+the same requests form the same cycle again on every retry. **The real fix** makes competing bookings
+of the same room or speaker take turns (a transaction-scoped advisory lock per room and speaker, in a
+fixed order), so the first commits and the rest see a clean conflict. The constraint is still what
+prevents double-booking; the lock only removes the deadlock. After that: 40 runs of each race test and
+12 full runs under the race detector, no failures. The retry stayed as a safety net for other paths.
+
+The same repeated runs found an older flaky test: a check that deep invitation pages use the index,
+which failed whenever Postgres refreshed its statistics and, correctly, chose a full scan of the
+near-empty test table. It now checks that the index *can* serve the query.
+
+**Lesson:** a race test that passed once is not evidence. Run it many times, and don't trust a fix for
+a race until the repeated run is clean.
+
+### 5. Smaller ones
 
 - Related data inside a write was loaded outside the transaction, so a new session's speakers came back
   empty. Caught reading the change; the loader now takes the transaction.

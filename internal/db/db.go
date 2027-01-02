@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres"
@@ -98,7 +100,38 @@ func (queryTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndDa
 
 // InTx runs fn in a transaction. actorID (may be empty for system writes) is
 // exposed to the audit trigger as the transaction-local app.actor_id.
-func InTx(ctx context.Context, db *sqlx.DB, actorID string, fn func(tx *sqlx.Tx) error) (err error) {
+//
+// When Postgres aborts the transaction as a deadlock victim (40P01) or a
+// serialization failure (40001), the whole transaction is run again, up to
+// maxAttempts times. These are not errors of the request: Postgres picks a
+// victim to break a cycle of waits, e.g. concurrent inserts of overlapping
+// speaker bookings waiting on each other. On the retry the winner has
+// committed, so the loser gets the real answer (a 409 conflict), not a 500.
+// fn must therefore have no effects outside the transaction.
+func InTx(ctx context.Context, db *sqlx.DB, actorID string, fn func(tx *sqlx.Tx) error) error {
+	const maxAttempts = 4
+	for attempt := 1; ; attempt++ {
+		err := inTxOnce(ctx, db, actorID, fn)
+		if err == nil || attempt == maxAttempts || !IsRetryable(err) {
+			return err
+		}
+		// Short randomised pause so the retried transactions don't collide again in lockstep.
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Duration(attempt*5+rand.IntN(10)) * time.Millisecond):
+		}
+	}
+}
+
+// IsRetryable reports a deadlock or serialization failure: the transaction
+// did nothing wrong and may simply be run again.
+func IsRetryable(err error) bool {
+	pe, ok := PgError(err)
+	return ok && (pe.Code == "40P01" || pe.Code == "40001")
+}
+
+func inTxOnce(ctx context.Context, db *sqlx.DB, actorID string, fn func(tx *sqlx.Tx) error) (err error) {
 	tx, err := db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err

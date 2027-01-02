@@ -141,7 +141,19 @@ func TestDeepPageUsesIndex(t *testing.T) {
 	e := testkit.Start(t)
 	ctx := context.Background()
 	var plan string
-	rows, err := e.DB.QueryContext(ctx, `EXPLAIN SELECT id FROM invitations
+	// On the near-empty test table the planner may rightly prefer a full scan
+	// (it did, after autovacuum refreshed the statistics: a flaky test). What
+	// this asserts is that the keyset query shape can be served by the index,
+	// so full scans are disabled for this one EXPLAIN, inside a transaction.
+	tx, err := e.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.QueryContext(ctx, `EXPLAIN SELECT id FROM invitations
 		WHERE event_id = '00000000-0000-7000-8000-000000000000' AND id > '01900000-0000-7000-8000-000000000000'
 		ORDER BY id LIMIT 50`)
 	if err != nil {

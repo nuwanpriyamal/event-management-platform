@@ -323,6 +323,9 @@ func (a *App) createSession(w http.ResponseWriter, r *http.Request) {
 		if in.RoomID != nil && !isUUID(*in.RoomID) {
 			return httpx.Validation("room_id is not a valid id")
 		}
+		if err := lockBookables(ctx, tx, in.RoomID, in.SpeakerIDs); err != nil {
+			return err
+		}
 		var id string
 		if err := tx.QueryRowxContext(ctx, `INSERT INTO sessions (event_id, room_id, title, description, starts_at, ends_at)
 			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
@@ -531,6 +534,16 @@ func (a *App) patchSession(w http.ResponseWriter, r *http.Request) {
 			p.SpeakerIDs.Value = []string{}
 		}
 		speakers = p.SpeakerIDs.Value
+		if len(upd) > 0 || p.SpeakerIDs.Set {
+			// The session's existing speaker bookings move with it, so queue on those too.
+			cur, err := currentSpeakers(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if err := lockBookables(ctx, tx, roomID, append(cur, speakers...)); err != nil {
+				return err
+			}
+		}
 		if len(upd) > 0 || p.SpeakerIDs.Set || p.DependsOn.Set {
 			upd["version"] = goquLit("version + 1")
 			upd["updated_at"] = goquLit("now()")
