@@ -21,11 +21,14 @@ import { Input, Select } from "@/components/ui/input";
 import { AgentPanel } from "@/features/agent/AgentPanel";
 import { InvitationsList, invitationsQuery } from "@/features/invitations/InvitationsList";
 import { ScheduleWeek } from "@/features/schedule/ScheduleWeek";
+import { AddSessionButton } from "@/features/schedule/AddSession";
+import { NewEventForm } from "@/features/events/NewEventForm";
 import { addDays, dayLabel, mondayOf, weekRange } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import {
   Bot,
   CalendarDays,
+  CalendarPlus,
   CalendarRange,
   ChevronLeft,
   ChevronRight,
@@ -81,6 +84,12 @@ const eventsRoute = createRoute({
   validateSearch: z.object({ q: z.string().optional(), role: z.enum(["admin", "contributor", "attendee"]).optional() }),
   loader: ({ context }) => context.queryClient.ensureQueryData(eventsQuery),
   component: EventsPage,
+});
+
+const newEventRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/events/new",
+  component: NewEventPage,
 });
 
 const eventRoute = createRoute({
@@ -146,7 +155,7 @@ const agentRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  appRoute.addChildren([eventsRoute, eventRoute.addChildren([eventIndexRoute, scheduleRoute, invitationsRoute, agentRoute])]),
+  appRoute.addChildren([eventsRoute, newEventRoute, eventRoute.addChildren([eventIndexRoute, scheduleRoute, invitationsRoute, agentRoute])]),
 ]);
 
 export function makeRouter(queryClient: QueryClient) {
@@ -317,6 +326,13 @@ function AppShell() {
           >
             <LayoutGrid className="size-4" /> All events
           </Link>
+          <Link
+            to="/events/new"
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+            activeProps={{ className: "bg-secondary !text-secondary-foreground font-medium" }}
+          >
+            <CalendarPlus className="size-4" /> New event
+          </Link>
         </nav>
         <div className="mt-6 rounded-xl bg-gradient-to-br from-indigo-50 to-fuchsia-50 p-3 text-xs text-indigo-900 dark:from-indigo-500/10 dark:to-fuchsia-500/10 dark:text-indigo-200">
           <div className="mb-1 flex items-center gap-1 font-semibold">
@@ -389,8 +405,17 @@ function EventsPage() {
     <div className="fade-up flex flex-col gap-6">
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 p-6 text-white">
         <div className="relative z-10">
-          <div className="text-sm text-white/80">Hello, {me.display_name?.split(" ")[0] ?? "there"} 👋</div>
-          <h1 className="mt-1 text-2xl font-semibold">Your events</h1>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="text-sm text-white/80">Hello, {me.display_name?.split(" ")[0] ?? "there"} 👋</div>
+              <h1 className="mt-1 text-2xl font-semibold">Your events</h1>
+            </div>
+            <Button asChild className="bg-white text-indigo-700 shadow hover:bg-white/90">
+              <Link to="/events/new">
+                <CalendarPlus className="size-4" /> New event
+              </Link>
+            </Button>
+          </div>
           <div className="mt-4 flex flex-wrap gap-3 text-sm">
             <Stat icon={CalendarDays} label="events" value={data.items.length} />
             <Stat icon={ShieldCheck} label="as admin" value={counts.admin ?? 0} />
@@ -426,7 +451,7 @@ function EventsPage() {
       </div>
 
       {shown.length === 0 ? (
-        <Empty title="No events match" body="Try a different search or role." />
+        <Empty title="No events match" body="Try a different search or role, or create a new event." />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {shown.map((e) => (
@@ -478,6 +503,16 @@ function ErrorView({ message }: { message: string }) {
         <a href="/">Back to your events</a>
       </Button>
     </div>
+  );
+}
+
+function NewEventPage() {
+  const navigate = useNavigate();
+  return (
+    <NewEventForm
+      onCancel={() => void navigate({ to: "/", search: {} })}
+      onCreated={(e) => void navigate({ to: "/events/$eventId/schedule", params: { eventId: e.id }, search: {} })}
+    />
   );
 }
 
@@ -595,6 +630,7 @@ function SchedulePage() {
           {(sessions ?? []).length} sessions this week
           {!canEdit && " · read-only for your role"}
         </span>
+        {canEdit && <AddSessionButton event={event} rooms={rooms} defaultDate={event.starts_at_local.slice(0, 10)} />}
       </div>
       <ScheduleWeek
         key={monday}

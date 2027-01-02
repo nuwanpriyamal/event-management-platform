@@ -25,7 +25,13 @@ Sign-in with demo-account cards, an events overview with generated cover art, an
 the schedule, invitations and the assistant. All artwork is drawn in code (SVG), so nothing is downloaded
 and it works offline. Light and dark themes follow the system setting.
 
-Open http://localhost:3000 and sign in as alice (prefilled). Open **Spring Forward Summit (NYC)**:
+Open http://localhost:3000 and sign in as alice (prefilled).
+
+- **New event** (button on the events page, or the sidebar): title, time zone, start and end, rooms. The
+  form shows the zone's UTC offset and warns when the dates span a clock change. You become its admin.
+  In the schedule, **Add session** creates sessions; a clash offers the free rooms.
+
+Open **Spring Forward Summit (NYC)**:
 
 - **Schedule** — a week in the event's zone, rooms as lanes, dependency arrows (one is violated on
   purpose: red dashed), "clocks change" on 8 March. Drag a card: the ghost predicts room/speaker clashes.
