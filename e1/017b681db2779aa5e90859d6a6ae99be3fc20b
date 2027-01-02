@@ -1,0 +1,45 @@
+web/src/features/manage/History.tsx
+  s_46c8b2a3c49b90::t_e50e8d3c3a68c3 57-61
+  s_46c8b2a3c49b90::t_0bd0945315d97a 1-56,62-105
+web/src/lib/perms.ts
+  s_46c8b2a3c49b90::t_2709e02859734b 1-9
+web/src/features/schedule/ScheduleWeek.tsx
+  s_46c8b2a3c49b90::t_d69a4b84c5dafe 3-4,57,271,330-352,366,376,390,459-473,488-497,521
+web/src/features/manage/Settings.tsx
+  s_46c8b2a3c49b90::t_fd8475deaaf958 1-239
+web/src/features/manage/People.tsx
+  s_46c8b2a3c49b90::t_0ea2d6e6148bbd 1-253
+web/src/features/schedule/AddSession.tsx
+  s_46c8b2a3c49b90::t_6d1611d5d9e773 3-4,9,11,20,27,32-51,55-66,68-71,74-116,118-119,122,124,128-134,139,143,147,152-156,159,163,168,178,182-183,185,193-194,202-219,221,236,245-255,259-276,279-281
+README.md
+  s_46c8b2a3c49b90::t_e50e8d3c3a68c3 32-39
+api/openapi.yaml
+  s_46c8b2a3c49b90::t_99681377883f15 805
+  s_46c8b2a3c49b90::t_b7a94e0e24ecb6 816-819
+internal/app/events.go
+  s_46c8b2a3c49b90::t_b7a94e0e24ecb6 6,43-46,83-94,147,213,224,352
+web/src/api/schema.gen.ts
+  s_46c8b2a3c49b90::t_e74cdbcaddb7fd 1567-1568
+web/src/router.tsx
+  s_46c8b2a3c49b90::t_9d8c354cc283b6 14,26-29,41,46,165-171,174,557,592,601-610,614-618,635,664
+  s_46c8b2a3c49b90::t_0c2f3737083543 162-164
+internal/app/seam_test.go
+  s_46c8b2a3c49b90::t_99681377883f15 6,166-183
+  s_46c8b2a3c49b90::t_3a009893e60e64 184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e1017b681db2779aa5e90859d6a6ae99be3fc20b",
+  "prompts": {},
+  "sessions": {
+    "s_46c8b2a3c49b90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15a7dfe8-da98-44f6-8cd6-200f8a9063e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nuwan Priyamal <42827296+nuwanpriyamal@users.noreply.github.com>"
+    }
+  }
+}
