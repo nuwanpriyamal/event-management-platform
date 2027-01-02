@@ -1,0 +1,19 @@
+AI-WORKFLOW.md
+  s_46c8b2a3c49b90::t_bacb90843389f4 3-12,14-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "06aead31f5386977fa5494fafcc0a90b15fe9cb2",
+  "prompts": {},
+  "sessions": {
+    "s_46c8b2a3c49b90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15a7dfe8-da98-44f6-8cd6-200f8a9063e3",
+        "model": "unknown"
+      },
+      "human_author": "Nuwan Priyamal <42827296+nuwanpriyamal@users.noreply.github.com>"
+    }
+  }
+}
