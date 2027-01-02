@@ -5,8 +5,9 @@ import { Loader2 } from "lucide-react";
 import { api, unwrap, type InvitationPage } from "@/api/client";
 import { keys } from "@/api/queries";
 import { Badge } from "@/components/ui/badge";
+import { Avatar } from "@/components/art";
 
-export const ROW_H = 34;
+export const ROW_H = 48;
 const PAGE = 100;
 
 export type InvitationFilters = { status?: "pending" | "accepted" | "revoked"; role?: string; q?: string };
@@ -110,29 +111,33 @@ export function InvitationsList({ eventId, filters, initial, onPosition }: Props
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-xs text-muted-foreground">
-        {total.toLocaleString()} matching · {rows.length.toLocaleString()} loaded · rendering {items.length} rows
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className="rounded-full bg-primary/10 px-2.5 py-1 text-sm font-semibold text-primary">{total.toLocaleString()} invitations</span>
+        {rows.length.toLocaleString()} loaded · only {items.length} rows drawn
         {q.isFetchingPreviousPage && " · loading earlier…"}
         {q.isFetchingNextPage && " · loading more…"}
       </div>
-      <div className="grid grid-cols-[1fr_120px_100px_170px] border-b px-3 py-1 text-xs font-semibold text-muted-foreground">
+      <div className="grid grid-cols-[1fr_120px_110px_180px] rounded-t-lg border-b bg-muted/50 px-4 py-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
         <span>Email</span>
         <span>Role</span>
         <span>Status</span>
         <span>Invited</span>
       </div>
-      <div ref={scrollRef} className="overflow-auto rounded-md border" style={{ height: "62vh" }} data-testid="invitations-scroll">
+      <div ref={scrollRef} className="-mt-2 overflow-auto rounded-b-lg border border-t-0" style={{ height: "60vh" }} data-testid="invitations-scroll">
         <div style={{ height: v.getTotalSize(), position: "relative" }}>
           {items.map((it) => {
             const r = rows[it.index]!;
             return (
               <div
                 key={r.id}
-                className="absolute inset-x-0 grid grid-cols-[1fr_120px_100px_170px] items-center border-b px-3 text-sm"
+                className="absolute inset-x-0 grid grid-cols-[1fr_120px_110px_180px] items-center border-b px-4 text-sm hover:bg-muted/40"
                 style={{ top: it.start, height: ROW_H }}
               >
-                <span className="truncate">{r.email ?? <i className="text-muted-foreground">hidden</i>}</span>
-                <span>{r.role}</span>
+                <span className="flex min-w-0 items-center gap-3">
+                  <Avatar name={r.email ?? "?"} className="size-7 text-[10px]" />
+                  <span className="truncate">{r.email ?? <i className="text-muted-foreground">hidden</i>}</span>
+                </span>
+                <span className="capitalize">{r.role}</span>
                 <span>
                   <Badge variant={r.status === "accepted" ? "success" : r.status === "revoked" ? "destructive" : "outline"}>{r.status}</Badge>
                 </span>

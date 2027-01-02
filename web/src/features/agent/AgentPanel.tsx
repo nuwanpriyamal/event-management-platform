@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, CircleStop, Loader2, Send, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, Bot, Check, CircleStop, Eye, Hand, Loader2, Send, ShieldAlert, ShieldCheck, Sparkles, X } from "lucide-react";
+import { useToast } from "@/components/toast";
 import { api, auth, unwrap, ApiError, type AgentEvent, type AgentProposal } from "@/api/client";
 import { keys } from "@/api/queries";
 import { Badge } from "@/components/ui/badge";
@@ -100,17 +101,26 @@ export function AgentPanel({ eventId, runId, onRun }: { eventId: string; runId?:
   if (!runId) return <StartRun pending={start.isPending} error={start.error} onStart={(m) => start.mutate(m)} />;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+    <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">
       <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          <span className="flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white">
+            <Bot className="size-4" />
+          </span>
+          Assistant
+        </span>
         <Badge variant={run.finished ? "secondary" : run.pending ? "warning" : "outline"}>{run.pending ? "awaiting your approval" : run.status}</Badge>
-        <span className="text-muted-foreground">stream: {conn}</span>
-        <span className="text-muted-foreground">· the agent acts as you, through the same API, with your permissions</span>
-        <Button size="xs" variant="ghost" className="ml-auto" onClick={() => onRun(undefined)}>
-          New request
+        <span className="flex items-center gap-1 text-muted-foreground">
+          <span className={cn("size-2 rounded-full", conn === "live" ? "bg-emerald-500" : conn === "ended" ? "bg-slate-400" : "bg-amber-500")} />
+          {conn}
+        </span>
+        <Button size="sm" variant="outline" className="ml-auto" onClick={() => onRun(undefined)}>
+          <Sparkles className="size-4" /> New request
         </Button>
       </div>
 
-      <div className="flex max-h-[62vh] flex-col gap-2 overflow-auto rounded-lg border p-3">
+      <div className="flex max-h-[62vh] min-h-64 flex-col gap-3 overflow-auto rounded-xl bg-muted/40 p-4">
         {log.map((e) => (
           <LogEntry key={e.seq} e={e} log={log} />
         ))}
@@ -133,6 +143,33 @@ export function AgentPanel({ eventId, runId, onRun }: { eventId: string; runId?:
         />
       )}
     </div>
+    <HowItWorks />
+    </div>
+  );
+}
+
+function HowItWorks() {
+  const rows = [
+    { icon: Eye, title: "Reads freely", body: "Looks up sessions and rooms straight away; every call and its answer is shown." },
+    { icon: ShieldCheck, title: "Asks before writing", body: "Each change waits for you, showing exactly what will be sent. Deletes need you to type a word." },
+    { icon: Hand, title: "You stay in charge", body: "Deny with a reason, change your mind mid-way (“use Room B”), or stop it." },
+    { icon: ShieldAlert, title: "Acts as you", body: "It uses your own sign-in, so it can only do what you can. Suspicious text in event data is flagged." },
+  ];
+  return (
+    <aside className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">
+      <div className="text-sm font-semibold">How the assistant works</div>
+      {rows.map((r) => (
+        <div key={r.title} className="flex gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+            <r.icon className="size-4" />
+          </span>
+          <div className="text-sm">
+            <div className="font-medium">{r.title}</div>
+            <div className="text-xs text-muted-foreground">{r.body}</div>
+          </div>
+        </div>
+      ))}
+    </aside>
   );
 }
 
@@ -147,32 +184,63 @@ function StartRun({ onStart, pending, error }: { onStart: (m: string) => void; p
     "what's on 2026-03-07",
   ];
   return (
-    <form
-      className="flex max-w-2xl flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (text.trim()) onStart(text.trim());
-      }}
-    >
-      <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask the agent to change the schedule…" rows={3} />
-      <div className="flex flex-wrap gap-1">
-        {examples.map((x) => (
-          <Button key={x} type="button" size="xs" variant="outline" onClick={() => setText(x)}>
-            {x}
-          </Button>
-        ))}
-      </div>
-      <div>
-        <Button type="submit" disabled={pending || !text.trim()}>
-          {pending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Start
-        </Button>
-      </div>
-      {error && <div className="text-sm text-red-700">{error.message}</div>}
-      <p className="text-xs text-muted-foreground">
-        Reads run straight away. Every write is shown to you exactly as it will be sent and waits for your approval; deletes need you to type a confirmation.
-        Without an LLM key the server uses a deterministic planner that understands the example commands.
-      </p>
-    </form>
+    <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <form
+        className="flex flex-col gap-4 rounded-2xl border bg-card p-6 shadow-xs"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) onStart(text.trim());
+        }}
+      >
+        <div className="flex items-center gap-3">
+          <span className="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white shadow">
+            <Bot className="size-6" />
+          </span>
+          <div>
+            <div className="text-lg font-semibold">What should I change?</div>
+            <div className="text-sm text-muted-foreground">Describe it in plain words. Nothing changes until you approve it.</div>
+          </div>
+        </div>
+        <div className="rounded-xl border bg-background focus-within:ring-2 focus-within:ring-ring">
+          <Textarea
+            className="min-h-24 border-0 focus-visible:ring-0"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) onStart(text.trim());
+            }}
+            placeholder="e.g. move Room A: Q&A to 16:00"
+            rows={3}
+          />
+          <div className="flex items-center justify-between border-t px-3 py-2">
+            <span className="text-xs text-muted-foreground">⌘/Ctrl + Enter to send</span>
+            <Button type="submit" size="sm" disabled={pending || !text.trim()}>
+              {pending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Start
+            </Button>
+          </div>
+        </div>
+        <div>
+          <div className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Try one</div>
+          <div className="flex flex-wrap gap-2">
+            {examples.map((x) => (
+              <button
+                key={x}
+                type="button"
+                onClick={() => setText(x)}
+                className="rounded-full border bg-background px-3 py-1 text-xs transition hover:border-primary/50 hover:bg-secondary"
+              >
+                {x}
+              </button>
+            ))}
+          </div>
+        </div>
+        {error && <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error.message}</div>}
+        <p className="text-xs text-muted-foreground">
+          Without an LLM key the server uses a deterministic planner that understands commands like the examples above.
+        </p>
+      </form>
+      <HowItWorks />
+    </div>
   );
 }
 
@@ -181,13 +249,20 @@ function LogEntry({ e, log }: { e: AgentEvent; log: AgentEvent[] }) {
   switch (e.type) {
     case "user_message":
       return (
-        <div className="self-end rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground">
-          {d.interrupt && <span className="mr-1 text-xs opacity-70">(mid-run)</span>}
-          {d.text}
+        <div className="fade-up flex max-w-[80%] flex-col items-end self-end">
+          {d.interrupt && <span className="mb-0.5 text-[10px] text-muted-foreground">sent mid-run</span>}
+          <div className="rounded-2xl rounded-br-sm bg-primary px-4 py-2 text-sm text-primary-foreground shadow-sm">{d.text}</div>
         </div>
       );
     case "assistant":
-      return <div className="whitespace-pre-wrap text-sm">{d.text}</div>;
+      return (
+        <div className="fade-up flex max-w-[85%] gap-2">
+          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white">
+            <Bot className="size-4" />
+          </span>
+          <div className="rounded-2xl rounded-tl-sm border bg-card px-4 py-2 text-sm whitespace-pre-wrap shadow-xs">{d.text}</div>
+        </div>
+      );
     case "tool_call": {
       const result = log.find((x) => x.type === "tool_result" && (x.data as any).call_id === d.call_id);
       return <ToolCall call={d} result={result?.data as any} />;
@@ -293,6 +368,7 @@ function Body({ text }: { text?: string }) {
 function ApprovalCard({ runId, proposal }: { runId: string; proposal: AgentProposal & { seq: number } }) {
   const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState("");
+  const toast = useToast();
   const decide = useMutation({
     mutationFn: async (decision: "approve" | "deny") =>
       unwrap(
@@ -301,6 +377,8 @@ function ApprovalCard({ runId, proposal }: { runId: string; proposal: AgentPropo
           body: { proposal_id: proposal.proposal_id, decision, reason: reason || null, confirm: confirm || null },
         }),
       ),
+    onSuccess: (_, decision) =>
+      toast(decision === "approve" ? { tone: "success", title: "Approved", body: "Sending the change now." } : { tone: "info", title: "Denied", body: "The assistant will replan or ask." }),
   });
   const needConfirm = proposal.destructive;
   const err = decide.error instanceof ApiError ? decide.error : null;

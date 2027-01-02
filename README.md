@@ -21,6 +21,10 @@ everything, including volumes. `make web-dev` runs the client with hot reload on
 
 ## The web client
 
+Sign-in with demo-account cards, an events overview with generated cover art, and per-event pages for
+the schedule, invitations and the assistant. All artwork is drawn in code (SVG), so nothing is downloaded
+and it works offline. Light and dark themes follow the system setting.
+
 Open http://localhost:3000 and sign in as alice (prefilled). Open **Spring Forward Summit (NYC)**:
 
 - **Schedule** — a week in the event's zone, rooms as lanes, dependency arrows (one is violated on
@@ -30,7 +34,7 @@ Open http://localhost:3000 and sign in as alice (prefilled). Open **Spring Forwa
   version next to yours and can re-apply your move on top.
 - **Invitations** — 1,000 for this event, 50k overall, rendered virtually. Filter, scroll far, copy the
   URL into another window: same filters, same top row.
-- **Agent** — e.g. `move Room A: Keynote from 2026-03-07 14:30 to 16:00`. Reads stream in; the write
+- **Assistant** (the agent) — e.g. `move Room A: Keynote from 2026-03-07 14:30 to 16:00`. Reads stream in; the write
   waits in an approval card that shows the exact request (method, path, If-Match, body). Approve, deny
   with a reason, or type "wait, use Room B" while it waits. Deletes need you to type `delete`. Sign in as
   carol (attendee) and the same request fails with 403 and is reported as not applied. Without

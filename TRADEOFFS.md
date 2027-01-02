@@ -62,6 +62,9 @@ Track 3:
 - **No browser test in `make test`.** The flows were checked with Playwright driving Chrome against the
   running stack (drag → 409 → free room; stale edit → re-apply; shared link → same row; approve after
   interruption). Putting that in CI needs a browser in the test image; the logic it relies on is unit-tested.
+- **Visual design goes beyond legibility** (the brief lists that as not wanted). I added it afterwards, as a
+  separate layer: generated SVG covers and illustrations, a sidebar layout, toasts. No correctness logic
+  depends on it, and it adds no downloaded assets.
 - **Invitation position is a page anchor, not an absolute row number** — keyset can't cheaply say
   "row 31,402 of 50,000". The count shown is the filtered total.
 

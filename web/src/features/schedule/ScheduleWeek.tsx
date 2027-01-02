@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Loader2, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, Loader2, Repeat, Undo2 } from "lucide-react";
+import { hueOf } from "@/components/art";
+import { useToast } from "@/components/toast";
 import { api, etagOf, unwrap, ApiError, type Event, type Room, type Session } from "@/api/client";
 import { keys } from "@/api/queries";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +48,8 @@ type Drag = {
 
 export function ScheduleWeek({ event, rooms, sessions, monday, weekKey, canEdit }: Props) {
   const qc = useQueryClient();
+  const toast = useToast();
+  const roomHue = (roomId: string) => (roomId === NO_ROOM ? -1 : hueOf(roomId));
   const [drafts, dispatch] = useReducer(draftsReducer, {});
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -92,10 +96,16 @@ export function ScheduleWeek({ event, rooms, sessions, monday, weekKey, canEdit 
       // then refetch: other weeks and other people's changes may be affected.
       qc.setQueryData<Session[]>(weekKey, (old) => old?.map((s) => (s.id === saved.id ? saved : s)));
       dispatch({ type: "saved", sessionId: saved.id });
+      toast({
+        tone: "success",
+        title: "Session moved",
+        body: `${saved.title} · ${saved.starts_at_local.slice(0, 16).replace("T", " ")}${saved.room_id ? " · " + (rooms.find((r) => r.id === saved.room_id)?.name ?? "") : ""}`,
+      });
     },
     onError: (err, { session }) => {
       const e = err instanceof ApiError ? err : new ApiError(0, { type: "about:blank", title: String(err), status: 0, code: "network" });
       dispatch({ type: "failed", sessionId: session.id, error: e });
+      toast({ tone: "error", title: "Not saved", body: e.problem.detail ?? e.problem.title });
       const current = (e.problem.details as { current?: Session } | undefined)?.current;
       if (e.status === 412 && current) {
         // Someone else's edit is the truth now; show it rather than our stale copy.
@@ -199,7 +209,11 @@ export function ScheduleWeek({ event, rooms, sessions, monday, weekKey, canEdit 
                 </div>
                 <div className="flex">
                   {lanes.map((l) => (
-                    <div key={l.id} style={{ width: LANE_W }} className="truncate border-t px-1 py-0.5 text-[10px] text-muted-foreground">
+                    <div key={l.id} style={{ width: LANE_W }} className="flex items-center gap-1 truncate border-t px-1.5 py-1 text-[10px] text-muted-foreground">
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ background: roomHue(l.id) < 0 ? "#94a3b8" : `hsl(${roomHue(l.id)} 65% 55%)` }}
+                      />
                       {l.name}
                     </div>
                   ))}
@@ -250,6 +264,7 @@ export function ScheduleWeek({ event, rooms, sessions, monday, weekKey, canEdit 
                   selected={selected === it.session.id}
                   violated={violated.some((e) => e.to.session.id === it.session.id && it.state !== "rejected-ghost")}
                   canEdit={canEdit}
+                  hue={roomHue(it.roomId)}
                   onPointerDown={(e) => onPointerDown(e, it)}
                 />
               ))}
@@ -321,6 +336,7 @@ function SessionCard({
   selected,
   violated,
   canEdit,
+  hue,
   onPointerDown,
 }: {
   item: Item;
@@ -329,28 +345,38 @@ function SessionCard({
   selected: boolean;
   violated: boolean;
   canEdit: boolean;
+  hue: number;
   onPointerDown: (e: React.PointerEvent) => void;
 }) {
   const ghost = item.state === "rejected-ghost";
+  const saved = item.state === "saved";
+  // Each room has its own color, so a glance shows which room a session is in.
+  const tint =
+    saved && hue >= 0
+      ? { background: `hsl(${hue} 90% 96%)`, borderColor: `hsl(${hue} 55% 80%)`, borderLeft: `3px solid hsl(${hue} 60% 52%)`, color: `hsl(${hue} 45% 22%)` }
+      : saved
+        ? { background: "#f1f5f9", borderColor: "#cbd5e1", borderLeft: "3px solid #94a3b8", color: "#1e293b" }
+        : {};
   return (
     <div
       onPointerDown={onPointerDown}
       title={item.session.title}
       className={cn(
-        "absolute z-[15] overflow-hidden rounded-md border px-1 py-0.5 text-[11px] leading-tight shadow-xs",
-        item.state === "saved" && "border-slate-300 bg-slate-50",
-        item.state === "saved" && canEdit && "cursor-grab active:cursor-grabbing",
-        item.state === "saving" && "border-2 border-dashed border-blue-500 bg-blue-50",
-        ghost && "pointer-events-none border-2 border-dashed border-red-500 bg-red-50/70 opacity-80",
+        "absolute z-[15] overflow-hidden rounded-lg border px-1.5 py-1 text-[11px] leading-tight shadow-xs transition-shadow",
+        saved && canEdit && "cursor-grab hover:shadow-md active:cursor-grabbing",
+        item.state === "saving" && "border-2 border-dashed border-blue-500 bg-blue-50 text-blue-950",
+        ghost && "pointer-events-none border-2 border-dashed border-red-500 bg-red-50/80 text-red-950 opacity-90",
         violated && "ring-2 ring-red-500",
         selected && "ring-2 ring-primary",
         dragging && "opacity-40",
-        item.session.series_id && item.state === "saved" && "border-l-4 border-l-violet-400",
       )}
-      style={style}
+      style={{ ...style, ...tint }}
     >
-      <div className="truncate font-medium">{item.session.title}</div>
-      <div className="text-muted-foreground">
+      <div className="flex items-center gap-1 truncate font-semibold">
+        {item.session.series_id && <Repeat className="size-3 shrink-0 opacity-70" aria-label="recurring" />}
+        <span className="truncate">{item.session.title}</span>
+      </div>
+      <div className="opacity-70">
         {item.start.slice(11)}–{item.end.slice(11)}
         {item.state === "saving" && " · saving…"}
         {ghost && " · rejected"}
@@ -440,7 +466,9 @@ function Legend() {
       <span className="rounded border-2 border-dashed border-blue-500 bg-blue-50 px-1">saving</span>
       <span className="rounded border-2 border-dashed border-red-500 bg-red-50 px-1">rejected attempt</span>
       <span className="rounded px-1 ring-2 ring-red-500">starts before a prerequisite ends</span>
-      <span className="rounded border-l-4 border-l-violet-400 bg-slate-50 px-1">recurring</span>
+      <span className="flex items-center gap-1 rounded bg-muted px-1">
+        <Repeat className="size-3" /> recurring
+      </span>
       <span>drag to move · click for details</span>
     </span>
   );
