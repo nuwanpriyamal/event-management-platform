@@ -1,43 +1,41 @@
 # AI workflow
 
-## Tools
+## In short
 
-- **An AI coding agent** (a command-line agent working in this repository) wrote most of the code, tests
-  and documents. I gave it the brief, made the decisions, and checked the results.
-- **git-ai**, set up before the first file was written. Every commit carries a git note saying which
-  lines the AI wrote (`git log --show-notes=ai`, `git ai stats`).
-- **Docker Desktop** to run everything locally; **Chrome**, driven by Playwright, to check the web client.
+I chose the track, the mechanisms and the scope, and set the rule that decided when something was done:
+a test only counts if it can fail, and a feature only works if it works on the seeded data in a real
+browser. An AI coding agent wrote most of the code, tests and documents under that direction; git-ai
+records which lines it wrote (`git log --show-notes=ai`, `git ai stats`).
 
-## How I planned it
+## Decisions I made
 
-1. **Read the brief for what was unclear.** Is a speaker a user? Is an invitation the same as a
-   membership? What should the second of two editors see? Where the brief didn't say, I picked an answer
-   and wrote it down in TRADEOFFS.md rather than stopping.
-2. **Decisions before code.** A short decision list came first (auth, how double-booking is prevented,
-   how concurrent edits are detected, pagination, idempotency), so every later instruction had a fixed
-   reference. The decisions that matter are now in TRADEOFFS.md and the three ADRs.
-3. **Bottom-up, checking each layer for real.** The database schema was tried against a real
-   Postgres 18 container before any Go existed: an overlapping booking fails with `23P01`, back-to-back
-   bookings succeed, editing the audit log is refused.
-4. **Foundation first, then the track.** The backend was built to the Backend track's bar (races,
-   pagination, idempotency, audit). Track 3 came second, because a client can only recover well from a
-   rejected change if the server rejects for the right reason and says why.
-5. **Run it, don't just test it.** After each stage the stack was started, seeded, and used: with curl as
-   each demo user, and for the web client in a real browser.
-
-## What I drove and what I delegated
-
-| I decided | The agent produced (then it was checked) |
+| Decision | Why |
 |---|---|
-| The track: Foundation + Fullstack, as my interview requires | Handlers, SQL, the OpenAPI document |
-| Mechanisms: double-booking blocked by the database, version numbers for edits, cursor pagination, one-transaction idempotent invites, audit by trigger | Seed generator, Docker and CI setup |
-| What "correct" means for DST: refuse a time that doesn't exist or happens twice, never guess | Web client code, styling, the generated artwork |
-| That an agent write must wait for my approval on the server, not in the browser | Agent loop, offline planner, streaming |
-| Scope: all of the domain in the UI (create, edit and delete events, sessions, rooms, people) and the redesign | Tests and their fixtures |
-| What to leave out, and keeping the git history unchanged | Documentation drafts, which I reviewed |
+| **Track: Foundation + Fullstack**, with the backend built to the Backend track's bar first | A client can only recover from a rejected change if the server rejects for the right reason and says why. |
+| **Double-booking is blocked by the database** (PostgreSQL 18 `WITHOUT OVERLAPS`), not by application checks | A check in code can be raced; a constraint can't. |
+| **Every edit carries the version it was based on** (ETag / If-Match) | The second of two editors must find out, not silently overwrite. |
+| **Times that don't exist or happen twice are refused, never guessed** | A silent guess is how someone misses a keynote. |
+| **Permissions are rows in a table, and they also filter response fields** | Adding a role must not mean editing code; an attendee must never receive emails. |
+| **The agent's writes wait for my approval on the server**, not in the browser | A check in the browser, or in the model's instructions, can be bypassed. |
+| **Scope of the UI:** the whole domain (create, edit, delete events, sessions, rooms, people), plus the redesign | The brief asks for CRUD over the domain; the design is a deliberate extra, noted in TRADEOFFS.md. |
+| **What to leave out** (see TRADEOFFS.md) and keeping the git history unchanged | Rewriting history would break the git-ai evidence. |
 
-The rule I held the work to: **a test only counts if it can fail.** Each guard had to be shown failing
-with the guard removed, and each feature had to work against the seeded data, not only tiny fixtures.
+## How I worked
+
+1. **Read the brief for what was unclear** (is a speaker a user? is an invitation a membership? what
+   should the second editor see?) and wrote each assumption into TRADEOFFS.md instead of stopping.
+2. **Decisions before code,** so every instruction to the agent had a fixed reference.
+3. **Bottom-up, checked for real:** the schema was tried against a real Postgres 18 container before any
+   Go existed (an overlapping booking fails with `23P01`, editing the audit log is refused).
+4. **Run it, don't only test it:** after each stage the stack was started, seeded and used, with curl as
+   each demo user and, for the web client, in Chrome.
+
+## What the agent produced (and was checked)
+
+Handlers and SQL, the OpenAPI document, the seed generator, Docker and CI setup, the web client and its
+styling, the agent loop and streaming, tests and fixtures, and first drafts of the documents, which I
+reviewed. Tools around it: git-ai (set up before the first file), Docker Desktop, and Playwright driving
+Chrome.
 
 ## Where the AI got it wrong
 
