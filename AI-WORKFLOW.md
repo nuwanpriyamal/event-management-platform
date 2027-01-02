@@ -12,8 +12,9 @@
 1. Read the brief and listed what was ambiguous: is a speaker a user? is an invitation a membership?
    what should the second writer see? Where the brief didn't say, I made a documented assumption (TRADEOFFS.md)
    instead of blocking.
-2. Wrote `PLAN.md` first: one line per decision (track, constraint mechanism, concurrency mechanism,
-   pagination, idempotency, auth), so every later prompt had a fixed reference.
+2. Wrote a decision list first (a private working file, not in the repo): one line per decision (track,
+   constraint mechanism, concurrency mechanism, pagination, idempotency, auth), so every later prompt had
+   a fixed reference. The decisions themselves are in TRADEOFFS.md and the ADRs.
 3. Built bottom-up and checked each layer against the real thing before building on it. The schema was
    applied to a scratch Postgres 18 container and probed by hand (an overlapping insert fails with
    `23P01`, back-to-back succeeds, `UPDATE audit_log` raises, `RETURNING old.*, new.*` works) before any Go was written.

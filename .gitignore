@@ -3,3 +3,6 @@
 *.test
 .env
 .DS_Store
+
+# Private working notes
+PLAN.md
